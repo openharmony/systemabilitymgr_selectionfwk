@@ -7,7 +7,7 @@
 
 ## 命名与风格
 
-- 命名空间与类名前缀：OHOS::SelectionFwk 下统一 Selection 前缀（SelectionClient/SelectionAbility/SelectionPanel/SelectionService）；NAPI 模块名 `selectionInput.*` 前缀（selectionManager / SelectionPanel）；参数前缀 `sys.selection.`；日志宏 SELECTION_HILOG*（`utils/include/selection_log.h`）。
+- 命名空间与类名前缀：OHOS::SelectionFwk 下统一 Selection 前缀（SelectionAbility/SelectionPanel/SelectionService 等）；**例外**：SelectionClient 定义于全局作用域（`interfaces/inner_kits/selection_client/include/selection_client.h` 无 namespace 包裹，调用写法为 SelectionClient::GetInstance()）。NAPI 模块名 `selectionInput.*` 前缀（selectionManager / SelectionPanel）；参数前缀 `sys.selection.`；日志宏 SELECTION_HILOG*（`utils/include/selection_log.h`）。
 - 头文件放置：对外C++承诺只在 `interfaces/inner_kits/selection_client/include`（bundle.json build.inner_kits 唯一条目，innerapi_tags platformsdk）；原生框架面在 `frameworks/native`；应用声明在 `frameworks/ets/ets`；IDL 契约在 `interfaces/idl`——服务内部头不得移入 inner_kits。
 - 导出即登记：libselection_client 新导出符号须同步 `interfaces/inner_kits/selection_client/selection_client.versionscript`（当前仅 *SelectionClient*，追加即扩面，需 platformsdk 评审）；服务端导出受 `service/selection_service.map` 约束；NAPI 导出受 `frameworks/js/napi/selection_framework.map` 约束；插件库 `service/plugins` 仅 extern "C" 显式导出。
 

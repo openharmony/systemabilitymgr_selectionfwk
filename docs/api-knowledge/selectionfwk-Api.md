@@ -200,7 +200,7 @@
 | 子维度 | 内容 |
 |---|---|
 | 模块与产物 | napi 模块名 selectionInput.selectionManager（`frameworks/js/napi/selection_ability/selection_engine_module.cpp` 注册；目标 selectionmanager_napi；导出约束 `frameworks/js/napi/selection_framework.map`） |
-| 关键方法 | `getSelectionAbility()` 获取 SelectionEngine 实例（`frameworks/js/napi/selection_ability/js_selection_ability.cpp`）；SelectionEngine 上 `on(event, callback)` / `off(event, callback)` 订阅/退订划词事件；`getSelectionContent` 取词、`createPanel` / `destroyPanel` 面板操作（`frameworks/js/napi/selection_ability/js_selection_engine_setting.cpp`） |
+| 关键方法 | 模块级函数（`frameworks/js/napi/selection_ability/js_selection_engine_setting.cpp` Init 注册）：`on(event, callback)` / `off(event, callback)` 订阅退订、`getSelectionContent` 取词、`createPanel(context, panelInfo)` / `destroyPanel(panel)` 面板创建销毁（Promise 返回，面板实例为返回值）；模块导出 SelectionType 属性。合法事件名经 `common/event_checker.cpp` 校验：划词事件仅 "selectionCompleted"，面板实例事件 "destroyed"/"hidden"。面板实例方法（`frameworks/js/napi/selection_ability/js_panel.cpp` 注册的面板类）：`setUiContent` / `show` / `hide` / `startMoving` / `moveTo` / `moveToGlobalDisplay` / `on` / `off` |
 | 数据类型 | 划词事件字段绑定（endDisplayX/endDisplayY/endWindowX/endWindowY/displayID/bundleName 等，见 `frameworks/js/napi/selection_ability/js_selection_engine_setting.cpp`）；BusinessError.code/message 沿用 ErrorCode 枚举值 |
 | 获取方式 | import @ohos.selectionInput.selectionManager（模块名经 d.ts 映射，ETS 声明在仓内） |
 
@@ -208,8 +208,8 @@
 
 | 子维度 | 内容 |
 |---|---|
-| 接口语义 | 划词扩展应用的进程内主入口：on/off 对应 SA 订阅的本地呈现；getSelectionContent 转发取词请求 |
-| 典型调用流程 | import→getSelectionAbility→on('selectionChange', cb)→回调中取词/经 selectionPanel 弹面板→off 退订 |
+| 接口语义 | 划词扩展应用的进程内主入口：on/off 对应 SA 订阅的本地呈现（合法事件名经 `common/event_checker.cpp` 白名单校验）；getSelectionContent 转发取词请求；createPanel/destroyPanel 为面板创建销毁入口（返回 Promise，面板实例承载其余操作） |
+| 典型调用流程 | import→on('selectionCompleted', cb)→回调中取词/经 createPanel(context, panelInfo) 创建面板并实例操作→destroyPanel→off 退订 |
 | 前置条件 | 调用方为已配置的划词扩展应用；SA 8500 运行中 |
 | 后置状态 | off 后无回调；面板若未销毁需显式 destroyPanel |
 
@@ -235,10 +235,10 @@
 
 | 子维度 | 内容 |
 |---|---|
-| 接口定义 | `frameworks/js/napi/selection_ability/js_selection_engine_setting.h`（设置与字段绑定声明） |
-| 实现入口 | `frameworks/js/napi/selection_ability/selection_engine_module.cpp`（模块注册）、`panel_listener_impl.cpp`（事件转发） |
+| 接口定义 | `frameworks/js/napi/selection_ability/js_selection_engine_setting.h`（模块级方法与字段绑定声明） |
+| 实现入口 | `frameworks/js/napi/selection_ability/selection_engine_module.cpp`（模块注册）、`frameworks/js/napi/selection_ability/js_panel.cpp`（面板实例方法） |
 | IPC接口码/协议 | 经 IDL 生成的服务代理（进程内封装） |
-| 测试参考 | `test/unittest`（引擎与设置链路）、`test/xts`（JS 接口用例） |
+| 测试参考 | `test/xts/Selection.test.ets`（XTS 标准用法范例：import 类型后 selectionManager.createPanel(context, panelInfo)） |
 
 ## selectionPanel JS模块（selectionInput.SelectionPanel）
 
@@ -247,7 +247,7 @@
 | 子维度 | 内容 |
 |---|---|
 | 模块与产物 | napi 模块名 selectionInput.SelectionPanel（`frameworks/js/napi/selection_panel/selection_panel_module.cpp` 注册；目标 selectionpanel_napi） |
-| 关键方法 | `createPanel(panelInfo)` / `destroyPanel` 及面板显隐控制（`frameworks/js/napi/selection_panel/js_selection_panel.cpp`，与原生 SelectionPanel 方法一一对应） |
+| 关键方法 | 本模块仅导出类型与常量：`PanelType` 属性（MENU_PANEL/MAIN_PANEL，`frameworks/js/napi/selection_panel/js_selection_panel.cpp` Init 注册，无函数导出）；应用侧经 `import { PanelInfo, PanelType } from '@ohos.selectionInput.SelectionPanel'` 导入类型后，面板创建/销毁走 selectionManager 模块的 createPanel/destroyPanel（见该组） |
 | 数据类型 | PanelInfo/PanelType 字段绑定（panelType/x/y/width/height；MENU_PANEL/MAIN_PANEL） |
 | 获取方式 | import @ohos.selectionInput.SelectionPanel |
 
@@ -255,8 +255,8 @@
 
 | 子维度 | 内容 |
 |---|---|
-| 接口语义 | 面板形态的应用面薄封装：方法与原生 SelectionAbility/SelectionPanel 同名同义 |
-| 典型调用流程 | 划词回调内 createPanel→设置内容→显示→状态变化后隐藏/销毁 |
+| 接口语义 | 面板类型/常量的应用面导出：模块仅含 PanelType 属性（及 PanelInfo 等类型），不含面板操作函数——面板创建销毁在 selectionManager 模块，面板实例方法在该模块返回的面板实例上 |
+| 典型调用流程 | 划词回调内经 selectionManager.createPanel(context, panelInfo) 建面板→实例方法设置内容/显示→状态变化后隐藏/销毁（本模块仅提供类型） |
 | 前置条件 | 同 selectionManager（扩展应用身份） |
 | 后置状态 | 面板窗口随销毁释放 |
 
@@ -276,14 +276,14 @@
 |---|---|
 | 上游依赖 | 面板管理原生接口（G3） |
 | 下游影响 | 浮窗呈现与状态监听 |
-| 平级关联 | 与 selectionManager 面板操作入口重复暴露时以文档约定优先级：面板形态优先用本模块 |
+| 平级关联 | 与 selectionManager 模块配合：本模块供类型导入，操作入口在 selectionManager；Taihe 侧 `frameworks/ets/taihe/SelectionPanel/idl/ohos.selectionInput.SelectionPanel.taihe` 同样仅声明数据结构 |
 
 ### 代码与符号
 
 | 子维度 | 内容 |
 |---|---|
-| 接口定义 | `frameworks/js/napi/selection_panel/js_selection_panel.cpp`（方法表） |
-| 实现入口 | `frameworks/js/napi/selection_panel/selection_panel_module.cpp` |
+| 接口定义 | `frameworks/js/napi/selection_panel/js_selection_panel.cpp`（仅导出 PanelType 属性） |
+| 实现入口 | `frameworks/js/napi/selection_panel/selection_panel_module.cpp`（模块注册）；面板实例方法见 `frameworks/js/napi/selection_ability/js_panel.cpp` |
 | IPC接口码/协议 | 无（进程内转原生层） |
 | 测试参考 | `test/unittest/selection_panel_test.cpp` |
 

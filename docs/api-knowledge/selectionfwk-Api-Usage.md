@@ -10,25 +10,29 @@
 | 子维度 | 内容 |
 |---|---|
 | 需求描述 | 扩展应用需要在用户划词后收到事件并弹出候选操作面板。SDD设计先确定三件事：应用是否已登记为划词扩展（sys.selection.app）、订阅粒度（划词事件与焦点事件是否都订）、面板类型（MENU_PANEL/MAIN_PANEL） |
-| 涉及API | [API实体知识](selectionfwk-Api.md) selectionManager JS模块（getSelectionAbility/on/off）→ 面板操作经 selectionPanel JS模块 或 createPanel 系列；事件数据字段见 SA 8500 IPC契约组 |
-| 用法骨架 | 取SelectionEngine→订阅selectionChange→回调内读SelectionInfo→按面板类型createPanel→设置内容→showPanel→结束时off并销毁面板 |
-| 约束检查点 | 调用方uid必须在白名单（sys.selection.uid/app，服务端SelectionAppValidator校验）；回调内禁阻塞（服务端事件线程派发）；MENU_PANEL/MAIN_PANEL同类型单实例（重复create返回ERROR_INVALID_OPERATION）；destroyPanel 后再操作得 ERROR_PANEL_DESTROYED；面板状态经 SetPanelStatusListener('hidden'/'destroyed') 感知；退出前off退订 |
+| 涉及API | [API实体知识](selectionfwk-Api.md) selectionManager JS模块（on/off/getSelectionContent/createPanel/destroyPanel）+ 面板实例方法（setUiContent/show/hide/startMoving/moveTo/on/off）；类型经 selectionPanel JS模块导入（PanelInfo/PanelType）；事件数据字段见 SA 8500 IPC契约组 |
+| 用法骨架 | 经 selectionPanel 模块导入类型→selectionManager.on('selectionCompleted')→回调内读SelectionInfo→createPanel(context, panelInfo)创建面板（Promise）→实例方法设置内容并显示→结束时destroyPanel并off退订 |
+| 约束检查点 | 调用方uid必须在白名单（sys.selection.uid/app，服务端SelectionAppValidator校验）；回调内禁阻塞（服务端事件线程派发）；事件名仅允许 'selectionCompleted'（面板实例为 'destroyed'/'hidden'，`common/event_checker.cpp` 白名单校验，非法名直接订阅失败）；MENU_PANEL/MAIN_PANEL同类型单实例（重复create返回ERROR_INVALID_OPERATION）；destroyPanel 后再操作得 ERROR_PANEL_DESTROYED；createPanel 需传入 context 且返回 Promise；退出前off退订 |
 | 常见错误 | 未登记的普通应用调用on被拒→根因：uid白名单不匹配→正确做法：先走产品配置登记扩展应用；面板未销毁就退出进程→窗口泄漏→正确做法：监听destroyed后清理 |
 
 ```ts
+import { PanelInfo, PanelType } from '@ohos.selectionInput.SelectionPanel'; // 本模块仅类型/常量
 import selectionManager from '@ohos.selectionInput.selectionManager';
-import selectionPanel from '@ohos.selectionInput.SelectionPanel';
 
-const engine = selectionManager.getSelectionAbility();
-engine.on('selectionChange', (info) => {
+const onCompleted = (info) => {
     // info: selectionType(1移动/2双击/3三击)、8坐标、displayID、windowId、bundleName
-    const panelInfo = { panelType: 1 /* MENU_PANEL */, x: info.startDisplayX, y: info.endDisplayY,
-                        width: 240, height: 160 };
-    const panel = selectionPanel.createPanel(panelInfo); // 重复建同类型得 ERROR_INVALID_OPERATION
-    // 设置内容后 showPanel；结束时 destroyPanel
-});
+    const panelInfo: PanelInfo = { panelType: PanelType.MENU_PANEL,
+                                   x: info.startDisplayX, y: info.endDisplayY,
+                                   width: 240, height: 160 };
+    selectionManager.createPanel(context, panelInfo).then((panel) => {
+        // 面板实例方法：setUiContent / show / hide / startMoving / moveTo…
+        // 面板实例事件：'destroyed' / 'hidden'
+        // 结束时：await selectionManager.destroyPanel(panel);
+    });
+};
+selectionManager.on('selectionCompleted', onCompleted);
 // 退出前
-engine.off('selectionChange', callback);
+selectionManager.off('selectionCompleted', onCompleted);
 ```
 
 ## 场景：系统服务侧查询当前划词内容
@@ -38,14 +42,14 @@ engine.off('selectionChange', callback);
 | 需求描述 | 系统内业务（如搜索增强、翻译类系统应用）需要读取用户当前划词文本。SDD设计先确定：调用方身份（须为系统侧platformsdk消费方）、取词时机（划词完成事件链路之后）、文本用途与脱敏责任 |
 | 涉及API | [API实体知识](selectionfwk-Api.md) 划词内容查询客户端（SelectionClient）→ GetInstance().GetSelectionContent |
 | 用法骨架 | 单例获取→同步调用→按ErrorCode分支→成功处理文本 |
-| 约束检查点 | 返回0才有有效文本；ERROR_SELECTION_SERVICE 表示SA 8500不可达（未按需拉起或正在卸载）——重试间隔按 DISCONNECT_TIMER_RETRY_MS 500ms 量级；取词受服务端时序flag约束（划词事件链路未完成时取不到最新内容）；文本长度受剪贴板链路 2000 字符上限；结果属用户内容，勿落普通日志 |
+| 约束检查点 | 返回0才有有效文本；ERROR_SELECTION_SERVICE 表示SA 8500不可达（未按需拉起或正在卸载）——重试节奏由调用方自定（毫秒级退避为文档建议，源码未提供该场景常量约束）；取词受服务端时序flag约束（划词事件链路未完成时取不到最新内容）；文本长度受剪贴板链路 2000 字符上限；结果属用户内容，勿落普通日志 |
 | 常见错误 | 把非0返回当成功空串→文本与错误混淆→正确做法：先判返回码再用string；在划词事件前抢跑调用→取到旧值→正确做法：先订阅划词事件，回调后再取词 |
 
 ```cpp
 #include "selection_client.h"
 
 std::string content;
-int32_t ret = OHOS::SelectionFwk::SelectionClient::GetInstance().GetSelectionContent(content);
+int32_t ret = SelectionClient::GetInstance().GetSelectionContent(content);
 if (ret == ErrorCode::NO_ERROR) {
     // 使用 content
 } else if (ret == ErrorCode::ERROR_SELECTION_SERVICE) {
