@@ -125,6 +125,7 @@ public:
     napi_value SyncCall(napi_env env, Context::ExecAction exec = nullptr);
 
 private:
+    napi_value CreatePromise(napi_env env);
     enum Arg : int { ARG_ERROR, ARG_DATA, ARG_BUTT };
     static void OnExecute(napi_env env, void *data);
     static void OnExecuteSeq(napi_env env, void *data);
@@ -138,6 +139,8 @@ private:
         std::shared_ptr<TaskQueue> queue = nullptr;
     };
     static void DeleteContext(napi_env env, AsyncContext *context);
+    static void NotifyAsyncWorkFailure(napi_env env, AsyncContext *context);
+    static void RemovePendingTask(TaskQueue &queue, napi_async_work work);
 
     AsyncContext *context_ = nullptr;
     napi_env env_ = nullptr;

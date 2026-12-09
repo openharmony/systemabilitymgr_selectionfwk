@@ -89,7 +89,6 @@ private:
     // Async injection state
     std::future<int32_t> injectCtrlCFuture_;
     std::atomic<bool> injectFailed_;
-    std::atomic<bool> injectCtrlCRunning_;
     std::weak_ptr<SelectionPasteboardManager> self_weak_;
 };
 

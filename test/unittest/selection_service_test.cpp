@@ -19,6 +19,7 @@
 #include "gmock/gmock.h"
 
 #include "common_event_support.h"
+#include "iremote_stub.h"
 #include "selection_config_database.h"
 #include "parameter.h"
 #include "iselection_listener.h"
@@ -39,6 +40,20 @@ using ::testing::Mock;
 class MockSelectionService : public SelectionService {
 public:
     MOCK_METHOD(bool, CheckUserLoggedIn, (), (override));
+};
+
+// 本地监听器 stub:仅为 ClearListenerIfMatch 匹配/不匹配用例提供两个可区分的 binder 对象
+class TestSelectionListenerStub : public IRemoteStub<ISelectionListener> {
+public:
+    ErrCode OnSelectionChange(const SelectionInfoData& selectionInfoData) override
+    {
+        return ERR_OK;
+    }
+
+    ErrCode FocusChange(const SelectionFocusChangeInfo& focusChangeInfo) override
+    {
+        return ERR_OK;
+    }
 };
 
 class SelectionServiceTest : public testing::Test {
@@ -589,6 +604,75 @@ HWTEST_F(SelectionServiceTest, SelectionService019, TestSize.Level0)
     ASSERT_EQ(SelectionService::GetInstance()->listener_, nullptr);
 
     SelectionService::GetInstance()->listener_ = savedListener;
+}
+
+/**
+ * @tc.name: SelectionService029
+ * @tc.desc: test ClearListenerIfMatch clears listener_ on exact match
+ * @tc.type: FUNC
+ */
+HWTEST_F(SelectionServiceTest, SelectionService029, TestSize.Level0)
+{
+    std::cout << "SelectionService029 start" << std::endl;
+    auto service = SelectionService::GetInstance();
+    ASSERT_NE(service, nullptr);
+    auto savedListener = service->listener_;
+    sptr<ISelectionListener> registeredListener = new TestSelectionListenerStub();
+    ASSERT_NE(registeredListener, nullptr);
+    service->listener_ = registeredListener;
+
+    service->ClearListenerIfMatch(registeredListener);
+    EXPECT_EQ(service->listener_, nullptr);
+
+    service->listener_ = savedListener;
+}
+
+/**
+ * @tc.name: SelectionService030
+ * @tc.desc: test ClearListenerIfMatch keeps listener_ when unregistering a stale listener
+ * @tc.type: FUNC
+ */
+HWTEST_F(SelectionServiceTest, SelectionService030, TestSize.Level0)
+{
+    std::cout << "SelectionService030 start" << std::endl;
+    auto service = SelectionService::GetInstance();
+    ASSERT_NE(service, nullptr);
+    auto savedListener = service->listener_;
+    sptr<ISelectionListener> registeredListener = new TestSelectionListenerStub();
+    sptr<ISelectionListener> staleListener = new TestSelectionListenerStub();
+    ASSERT_NE(registeredListener, nullptr);
+    ASSERT_NE(staleListener, nullptr);
+    service->listener_ = registeredListener;
+
+    service->ClearListenerIfMatch(staleListener);
+    EXPECT_EQ(service->listener_, registeredListener);
+
+    service->listener_ = savedListener;
+}
+
+/**
+ * @tc.name: SelectionService031
+ * @tc.desc: test ClearListenerIfMatch handles null listener and empty registration
+ * @tc.type: FUNC
+ */
+HWTEST_F(SelectionServiceTest, SelectionService031, TestSize.Level0)
+{
+    std::cout << "SelectionService031 start" << std::endl;
+    auto service = SelectionService::GetInstance();
+    ASSERT_NE(service, nullptr);
+    auto savedListener = service->listener_;
+    sptr<ISelectionListener> registeredListener = new TestSelectionListenerStub();
+    ASSERT_NE(registeredListener, nullptr);
+
+    service->listener_ = registeredListener;
+    service->ClearListenerIfMatch(nullptr);
+    EXPECT_EQ(service->listener_, registeredListener);
+
+    service->listener_ = nullptr;
+    service->ClearListenerIfMatch(registeredListener);
+    EXPECT_EQ(service->listener_, nullptr);
+
+    service->listener_ = savedListener;
 }
 }
 }

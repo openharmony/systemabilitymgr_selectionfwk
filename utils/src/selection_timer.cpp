@@ -37,8 +37,17 @@ SelectionFwkTimer::SelectionFwkTimer()
 
 SelectionFwkTimer::~SelectionFwkTimer()
 {
+    // 先在锁内拷贝并清空注册集合，再在锁外逐个反注册：
+    // 避免与 Register/UnRegister 并发遍历时迭代器失效，也避免定时器回调
+    // （如 OnPluginUnloadTimer -> UnRegister）因拿不到 timerSetMtx 而与析构互锁。
+    std::unordered_set<uint32_t> timersToUnregister;
+    {
+        std::lock_guard<std::mutex> lock(timerSetMtx);
+        timersToUnregister = timerRegSet_;
+        timerRegSet_.clear();
+    }
     // unregister all timerId before shutdown the timer
-    for (auto timerId : timerRegSet_) {
+    for (auto timerId : timersToUnregister) {
         selectionFwkTimer_->Unregister(timerId);
     }
     selectionFwkTimer_->Shutdown();

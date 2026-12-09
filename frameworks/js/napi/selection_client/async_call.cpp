@@ -62,63 +62,94 @@ AsyncCall::~AsyncCall()
     DeleteContext(env_, context_);
 }
 
-napi_value AsyncCall::Call(napi_env env, Context::ExecAction exec, const std::string &resourceName)
+napi_value AsyncCall::CreatePromise(napi_env env)
 {
-    if (context_ == nullptr) {
-        SELECTION_HILOGE("context_ is nullptr!");
-        return nullptr;
-    }
-    if (context_->ctx == nullptr) {
-        SELECTION_HILOGE("context_->ctx is nullptr!");
-        return nullptr;
-    }
-    context_->ctx->exec_ = std::move(exec);
     napi_value promise = nullptr;
     if (context_->callback == nullptr) {
         napi_create_promise(env, &context_->defer, &promise);
     } else {
         napi_get_undefined(env, &promise);
     }
+    return promise;
+}
+
+napi_value AsyncCall::Call(napi_env env, Context::ExecAction exec, const std::string &resourceName)
+{
+    if (context_ == nullptr || context_->ctx == nullptr) {
+        SELECTION_HILOGE("context_ or context_->ctx is nullptr!");
+        return nullptr;
+    }
+    context_->ctx->exec_ = std::move(exec);
+    napi_value promise = CreatePromise(env);
     napi_async_work work = context_->work;
     napi_value resource = nullptr;
     std::string name = "SF_" + resourceName;
     napi_create_string_utf8(env, name.c_str(), NAPI_AUTO_LENGTH, &resource);
-    napi_create_async_work(env, nullptr, resource, AsyncCall::OnExecute, AsyncCall::OnComplete, context_, &work);
+    napi_status createStatus = napi_create_async_work(env, nullptr, resource, AsyncCall::OnExecute,
+        AsyncCall::OnComplete, context_, &work);
+    if (createStatus != napi_ok) {
+        SELECTION_HILOGE("create async work failed, status: %{public}d, func: %{public}s!",
+            createStatus, name.c_str());
+        NotifyAsyncWorkFailure(env, context_);
+        context_ = nullptr;
+        return promise;
+    }
     context_->work = work;
+    AsyncContext *pendingContext = context_;
     context_ = nullptr;
-    napi_queue_async_work_with_qos(env, work, napi_qos_user_initiated);
+    napi_status queueStatus = napi_queue_async_work_with_qos(env, work, napi_qos_user_initiated);
+    if (queueStatus != napi_ok) {
+        SELECTION_HILOGE("queue async work failed, status: %{public}d, func: %{public}s!",
+            queueStatus, name.c_str());
+        NotifyAsyncWorkFailure(env, pendingContext);
+    }
     return promise;
 }
 
-napi_value AsyncCall::Post(napi_env env, Context::ExecAction exec, std::shared_ptr<TaskQueue> queue, const char *func)
+napi_value AsyncCall::Post(napi_env env, Context::ExecAction exec, std::shared_ptr<TaskQueue> queue,
+    const char *func)
 {
     if (context_ == nullptr || context_->ctx == nullptr || queue == nullptr) {
-        SELECTION_HILOGE("context is nullptr!");
+        SELECTION_HILOGE("context or queue is nullptr!");
         return nullptr;
     }
     context_->ctx->exec_ = std::move(exec);
-    napi_value promise = nullptr;
-    if (context_->callback == nullptr) {
-        napi_create_promise(env, &context_->defer, &promise);
-    } else {
-        napi_get_undefined(env, &promise);
-    }
+    napi_value promise = CreatePromise(env);
     napi_async_work work = context_->work;
     napi_value resource = nullptr;
     napi_create_string_utf8(env, func, NAPI_AUTO_LENGTH, &resource);
-    napi_create_async_work(env, nullptr, resource, AsyncCall::OnExecuteSeq, AsyncCall::OnComplete, context_, &work);
+    napi_status createStatus = napi_create_async_work(env, nullptr, resource, AsyncCall::OnExecuteSeq,
+        AsyncCall::OnComplete, context_, &work);
+    if (createStatus != napi_ok) {
+        SELECTION_HILOGE("create async work failed, status: %{public}d, func: %{public}s!",
+            createStatus, func);
+        NotifyAsyncWorkFailure(env, context_);
+        context_ = nullptr;
+        return promise;
+    }
     context_->work = work;
     context_->queue = queue;
-    std::unique_lock<ffrt::mutex> lock(queue->queuesMutex_);
-    queue->taskQueue_.emplace(env, work, func);
-    if (!queue->isRunning) {
-        auto status = napi_queue_async_work_with_qos(env, work, napi_qos_user_initiated);
-        queue->isRunning = status == napi_ok;
-        if (status != napi_ok) {
-            SELECTION_HILOGE("async work failed.status:%{public}d, func:%{public}s!", status, func);
+    AsyncContext *pendingContext = context_;
+    context_ = nullptr;
+    bool isQueueFailed = false;
+    {
+        // 锁内只做队列操作;失败通知可能同步执行 JS,移出临界区防重入死锁。
+        std::unique_lock<ffrt::mutex> lock(queue->queuesMutex_);
+        queue->taskQueue_.emplace(env, work, func);
+        if (!queue->isRunning) {
+            auto status = napi_queue_async_work_with_qos(env, work, napi_qos_user_initiated);
+            queue->isRunning = status == napi_ok;
+            if (status != napi_ok) {
+                SELECTION_HILOGE("queue async work failed, status: %{public}d, func: %{public}s!",
+                    status, func);
+                RemovePendingTask(*queue, work);
+                isQueueFailed = true;
+            }
         }
     }
-    context_ = nullptr;
+    if (isQueueFailed) {
+        NotifyAsyncWorkFailure(env, pendingContext);
+    }
     return promise;
 }
 
@@ -129,12 +160,7 @@ napi_value AsyncCall::SyncCall(napi_env env, AsyncCall::Context::ExecAction exec
         return nullptr;
     }
     context_->ctx->exec_ = std::move(exec);
-    napi_value promise = nullptr;
-    if (context_->callback == nullptr) {
-        napi_create_promise(env, &context_->defer, &promise);
-    } else {
-        napi_get_undefined(env, &promise);
-    }
+    napi_value promise = CreatePromise(env);
     AsyncCall::OnExecute(env, context_);
     AsyncCall::OnComplete(env, context_->ctx->status_, context_);
     context_ = nullptr;
@@ -209,12 +235,48 @@ void AsyncCall::OnComplete(napi_env env, napi_status status, void *data)
     DeleteContext(env, context);
 }
 
+void AsyncCall::NotifyAsyncWorkFailure(napi_env env, AsyncContext *context)
+{
+    if (context == nullptr) {
+        return;
+    }
+    napi_value result[ARG_BUTT] = { nullptr };
+    result[ARG_ERROR] = JsUtils::ToError(env, ErrorCode::ERROR_SELECTION_SERVICE, "async work failed");
+    napi_get_undefined(env, &result[ARG_DATA]);
+    if (context->defer != nullptr) {
+        napi_reject_deferred(env, context->defer, result[ARG_ERROR]);
+    } else if (context->callback != nullptr) {
+        napi_value callback = nullptr;
+        napi_get_reference_value(env, context->callback, &callback);
+        if (callback != nullptr) {
+            napi_value returnValue = nullptr;
+            napi_call_function(env, nullptr, callback, ARG_BUTT, result, &returnValue);
+        }
+    }
+    DeleteContext(env, context);
+}
+
+void AsyncCall::RemovePendingTask(TaskQueue &queue, napi_async_work work)
+{
+    std::queue<InnerTask> retainedTasks;
+    while (!queue.taskQueue_.empty()) {
+        InnerTask pendingTask = queue.taskQueue_.front();
+        queue.taskQueue_.pop();
+        if (pendingTask.work != work) {
+            retainedTasks.push(std::move(pendingTask));
+        }
+    }
+    queue.taskQueue_ = std::move(retainedTasks);
+}
+
 void AsyncCall::DeleteContext(napi_env env, AsyncContext *context)
 {
     if (env != nullptr) {
         napi_delete_reference(env, context->callback);
         napi_delete_reference(env, context->self);
-        napi_delete_async_work(env, context->work);
+        if (context->work != nullptr) {
+            napi_delete_async_work(env, context->work);
+        }
     }
     delete context;
 }

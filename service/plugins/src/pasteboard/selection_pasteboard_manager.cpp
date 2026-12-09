@@ -130,13 +130,12 @@ void SelectionPasteboardDisposableObserver::OnTextReceived(const std::string &te
  
 // SelectionPasteboardManager implementation
 SelectionPasteboardManager::SelectionPasteboardManager()
-    : initialized_(false), fd_(-1), canGetSelectionContentFlag_(false), injectFailed_(false), injectCtrlCRunning_(false)
+    : initialized_(false), fd_(-1), canGetSelectionContentFlag_(false), injectFailed_(false)
 {
 }
  
 SelectionPasteboardManager::~SelectionPasteboardManager()
 {
-    WaitForPendingAsync();
     Cleanup();
 }
  
@@ -171,6 +170,8 @@ void SelectionPasteboardManager::SetCanGetSelectionContentFlag(bool flag)
  
 void SelectionPasteboardManager::Cleanup()
 {
+    // 等待在途的异步 Ctrl+C 注入完成后再销毁 uinput 设备，避免注入线程写已关闭/复用的 fd
+    WaitForPendingAsync();
     if (fd_ == -1) {
         return;
     }
@@ -307,7 +308,6 @@ void SelectionPasteboardManager::WaitForPendingAsync()
     if (injectCtrlCFuture_.valid()) {
         SELECTION_HILOGI("Waiting for pending async InjectCtrlC to complete.");
         injectCtrlCFuture_.wait();
-        injectCtrlCRunning_.store(false);
     }
 }
 
@@ -330,7 +330,6 @@ int32_t SelectionPasteboardManager::GetSelectionContent(std::string& selectionCo
     }
     // ---- 异步注入CtrlC ----
     injectFailed_.store(false);
-    injectCtrlCRunning_.store(true);
     injectCtrlCFuture_ = std::async(std::launch::async, [self_weak = self_weak_]() -> int32_t {
         auto self = self_weak.lock(); // 尝试获取 shared_ptr
         if (!self) {
@@ -341,7 +340,6 @@ int32_t SelectionPasteboardManager::GetSelectionContent(std::string& selectionCo
             self->injectFailed_.store(true);
             cv_.notify_one();
         }
-        self->injectCtrlCRunning_.store(false);
         return result;
     });
  

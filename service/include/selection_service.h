@@ -149,6 +149,7 @@ private:
     void HandleFocusChanged(const sptr<Rosen::FocusChangeInfo> &focusChangeInfo, bool isFocused);
     void SynchronizeSelectionConfig();
     void OnListenerDied(const wptr<IRemoteObject>& remote);
+    void ClearListenerIfMatch(const sptr<ISelectionListener>& listener);
 
     // 配置同步辅助函数
     std::optional<SelectionConfig> LoadDatabaseSelectionConfig();
@@ -206,7 +207,7 @@ private:
     mutable std::mutex mutex_;
     mutable std::shared_mutex pluginMutex_;
     std::mutex selectionContentMutex_;
-    static sptr<ISelectionListener> listener_;
+    sptr<ISelectionListener> listener_ {nullptr};
     sptr<IRemoteObject::DeathRecipient> deathRecipient_;
     sptr<SelectionExtensionAbilityConnection> connectInner_ {nullptr};
     mutable std::mutex connectMutex_;
