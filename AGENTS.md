@@ -59,11 +59,14 @@ Frequent-change paths (by recent commit frequency): `service/src`, `service/incl
 
 ## Knowledge routing
 
-### In-repo knowledge base (`docs/knowledge/`)
+### In-repo knowledge bases (`docs/knowledge/` + `docs/api-knowledge/`)
 
-A six-part Chinese knowledge base generated from this repo's source lives under
-`docs/knowledge/`. It documents current code reality (verified paths, symbols,
-and limits) and complements the routing tables below.
+Two generated Chinese knowledge bases live under `docs/`. `docs/knowledge/`
+(implementation view) documents current code reality (verified paths, symbols,
+and limits) and complements the routing tables below. `docs/api-knowledge/`
+(consumer view, SDD-oriented) documents the outward API surface: inventory,
+per-API contracts (client, SA 8500 IPC, panels, extension, JS/Taihe modules),
+usage scenarios, and API-change rules.
 
 | Question | Read first |
 |---|---|
@@ -73,13 +76,21 @@ and limits) and complements the routing tables below.
 | 术语：SA 8500、状态机、Ctrl+C 注入、双轨配置、插件 so、Taihe 等 | [docs/knowledge/glossary.md](docs/knowledge/glossary.md) |
 | 业务实体：划词信息、划词配置、面板、扩展连接、输入状态机、监听器 | [docs/knowledge/selectionfwk-Entity.md](docs/knowledge/selectionfwk-Entity.md) |
 | 技术机制：按需生命周期、识别状态机、取词链路、面板管理、插件卸载、配置同步、IPC/接口层、权限校验、可观测性 | [docs/knowledge/selectionfwk-Technology.md](docs/knowledge/selectionfwk-Technology.md) |
+| What APIs does selectionfwk expose? Per-surface consumers and stability? | [docs/api-knowledge/api-inventory.md](docs/api-knowledge/api-inventory.md) |
+| A specific API's signature, parcel/IDL limits, error codes, threading, permissions? | [docs/api-knowledge/selectionfwk-Api.md](docs/api-knowledge/selectionfwk-Api.md) |
+| Which APIs to combine for a requirement scenario (extension app, content query, config)? Usage skeletons? | [docs/api-knowledge/selectionfwk-Api-Usage.md](docs/api-knowledge/selectionfwk-Api-Usage.md) |
+| Rules for adding/modifying APIs (naming, ErrorCode enum, versionscript/map, parcel field order, SA ID sync)? | [docs/api-knowledge/api-conventions.md](docs/api-knowledge/api-conventions.md) |
 
 Suggested on-demand order: glossary (unclear term) → business-context (unclear
 scope) → architecture → the Entity/Technology chapter for the module you touch
-→ coding-standards before writing code. Do not load all six files at once.
+→ coding-standards before writing code. For API-facing work (exported symbols,
+IDL methods, parcel fields, NAPI/Taihe surface, config contracts), route
+through `docs/api-knowledge/` instead: inventory (what exists) → the relevant
+API group in `selectionfwk-Api.md` → `api-conventions.md` before writing the
+header change. Do not load all files at once.
 
 ### Task-based routing
-- **Public API change** (anything touching `libselection_client.z.so`): read `interfaces/inner_kits/selection_client/selection_client.versionscript` first — only symbols matching `*SelectionClient*` are exported; everything else is `local:*`. A new public symbol that does not match this pattern will be silently hidden.
+- **Public API change** (anything touching `libselection_client.z.so`): read `interfaces/inner_kits/selection_client/selection_client.versionscript` first — only symbols matching `*SelectionClient*` are exported; everything else is `local:*`. A new public symbol that does not match this pattern will be silently hidden. Contract and limits: the SelectionClient group in `docs/api-knowledge/selectionfwk-Api.md`; change rules: `docs/api-knowledge/api-conventions.md`.
 - **IPC protocol / cross-process change**: edit the `.idl` in `interfaces/idl/`, never the generated `*_proxy.cpp`/`*_stub.cpp`. Rebuild to regenerate.
 - **Permission / SELinux / on-demand behavior**: read `sa_profile/8500.json`, `etc/init/selection_service.cfg`, `etc/para/selection.para(.dac)` together — they are coupled (switch param + common event + SA profile + init uid/gid/secon).
 - **DFX / fault attribution**: read `hisysevent-SELECTIONFWK.yaml` for the event schema (`SELECTION_PROCESS_ABNORMAL`, `SELECTION_STATISTIC`) before adding/renaming a hisysevent field; domain is `SELECTIONFWK`.
@@ -197,7 +208,7 @@ Keep this branch in sync when adding window_manager deps; `SCENE_BOARD_ENABLE` g
 4. If you touched `interfaces/idl/*.idl`, confirm the regenerated proxy/stub builds (it lands in `${target_gen_dir}`).
 
 ### Done definition
-A task is done when: (a) `--build-target selectionfwk` succeeds with no new sanitizer errors; (b) relevant `*_test.cpp` for the touched path builds and passes; (c) generated code (IDL/Taihe) was regenerated, not hand-edited; (d) no `Do not` rule was violated; (e) any public-API, permission, or on-demand change flagged an `Ask before` item.
+A task is done when: (a) `--build-target selectionfwk` succeeds with no new sanitizer errors; (b) relevant `*_test.cpp` for the touched path builds and passes; (c) generated code (IDL/Taihe) was regenerated, not hand-edited; (d) no `Do not` rule was violated; (e) any public-API, permission, or on-demand change flagged an `Ask before` item; (f) changes that add/modify/remove an exported symbol, IDL method, parcel field, NAPI/Taihe surface entry, or config contract sync `docs/api-knowledge/api-inventory.md` and the matching group in `docs/api-knowledge/selectionfwk-Api.md` (checklist in `docs/api-knowledge/api-conventions.md`).
 
 ### Final response expectations
 Report: the files changed (with `file:line` for the key edits), the exact build/test commands run and their pass/fail result, which `Do not`/`Ask before` items were considered, and any `Ask before` item that needs human escalation.
