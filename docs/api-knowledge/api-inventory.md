@@ -11,7 +11,7 @@
 |---|---|---|---|---|
 | Inner API（C++ inner_kits，A1） | `interfaces/inner_kits/selection_client/include/selection_client.h`（libselection_client） | 系统内部服务（platformsdk面） | 符号清单冻结（versionscript 管控） | 见"各API面明细"第1节 |
 | SA IPC接口（A2） | `interfaces/idl/ISelectionService.idl`、`interfaces/idl/ISelectionListener.idl` | 划词扩展进程、系统服务 | IDL两侧同步+SA ID跨仓登记 | 见"各API面明细"第2节 |
-| NAPI / ArkTS / Taihe（A5） | `frameworks/js/napi`（selectionManager/selectionPanel/扩展三模块）、`frameworks/ets/ets`（ETS声明）、`frameworks/ets/taihe`（Taihe FFI） | 划词扩展应用（三方/系统应用） | 应用面契约（d.ts/声明文件随版本评审） | 见"各API面明细"第3节 |
+| NAPI / ArkTS / Taihe（A5） | `frameworks/js/napi`（selectionManager/selectionPanel/扩展三模块）、`frameworks/ets/ets`（ETS声明）、`frameworks/ets/taihe`（Taihe FFI） | 划词扩展应用（系统应用——跨仓 d.ts 标注 @systemapi [since 20-23]，三方不可见；@since 20 dynamic / 24 static） | 应用面契约（d.ts/声明文件随版本评审） | 见"各API面明细"第3节 |
 | 配置声明格式（A8） | `etc/para/selection.para`(+dac)、`etc/init/selection_service.cfg`、`sa_profile/8500.json` | 产品配置/服务部署方 | 向后兼容约束 | 见"各API面明细"第4节 |
 
 说明：`frameworks/native/selection_ability` 的面板原生接口是 NAPI/Taihe 的进程内底座，归入 A1 一并登记（第1节）。本模块无 A3 HDI、A4 C API、A6 DDK、A7 CLI 面，已裁剪（测试工具 `test/autotest` 为hdc设备脚本，非用户CLI）。
@@ -58,7 +58,7 @@ sequenceable 数据类型定义于 `common/selection_data_inner.h`（SelectionIn
 |---|---|---|
 | libselection_client（inner-api） | 需要读取划词内容的系统服务/系统应用（platformsdk面） | SA ID 8500（samgr `system_ability_definition.h`） |
 | SA 8500 IPC契约 | 划词扩展应用进程（经生成proxy）、libselection_client | IDL方法与parcel字段序两侧同步再生成 |
-| selectionManager / selectionPanel JS模块 | 划词扩展应用（应用侧JS） | 事件名与字段为应用面契约 |
+| selectionManager / selectionPanel JS模块 | 划词扩展应用（系统应用，d.ts @systemapi） | 事件名与字段为应用面契约 |
 | 扩展接入面（SelectionExtension） | 划词扩展应用（声明扩展，类型31） | AAFwk扩展框架（跨仓）；连接经 SelectionExtensionAbilityConnection |
 | Taihe FFI | ANI/Taihe 应用形态 | taihe idl 与 ETS 声明同步维护 |
 | para / cfg / sa_profile | 产品配置、服务部署 | 参数变更触发 SA 按需启停（init/samgr） |

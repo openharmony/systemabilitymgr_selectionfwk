@@ -174,7 +174,7 @@
 | 错误码 | 连接失败走服务端 ErrorCode 链路（ERROR_SELECTION_SERVICE/ERROR_INVALID_OPERATION） |
 | 线程与并发 | 扩展生命周期回调在应用主线程（扩展框架约定） |
 | 容量与配额 | 同一时刻仅一个已配置扩展生效（配置单值） |
-| 稳定性等级 | ETS 声明文件在仓内随代码同版本演进；扩展类型编号（31）为跨仓契约 |
+| 稳定性等级 | ETS 声明文件在仓内随代码同版本演进（sdk声明：`interface/sdk-js/zh-cn/api/@ohos.selectionInput.SelectionExtensionAbility.d.ts` 等，工作区路径）；系统 API（d.ts @systemapi [since 20-23]，扩展应用须为系统应用）；扩展类型编号（31）为跨仓契约 |
 
 ### 知识关联
 
@@ -202,7 +202,7 @@
 | 模块与产物 | napi 模块名 selectionInput.selectionManager（`frameworks/js/napi/selection_ability/selection_engine_module.cpp` 注册；目标 selectionmanager_napi；导出约束 `frameworks/js/napi/selection_framework.map`） |
 | 关键方法 | 模块级函数（`frameworks/js/napi/selection_ability/js_selection_engine_setting.cpp` Init 注册）：`on(event, callback)` / `off(event, callback)` 订阅退订、`getSelectionContent` 取词、`createPanel(context, panelInfo)` / `destroyPanel(panel)` 面板创建销毁（Promise 返回，面板实例为返回值）；模块导出 SelectionType 属性。合法事件名经 `common/event_checker.cpp` 校验：划词事件仅 "selectionCompleted"，面板实例事件 "destroyed"/"hidden"。面板实例方法（`frameworks/js/napi/selection_ability/js_panel.cpp` 注册的面板类）：`setUiContent` / `show` / `hide` / `startMoving` / `moveTo` / `moveToGlobalDisplay` / `on` / `off` |
 | 数据类型 | 划词事件字段绑定（endDisplayX/endDisplayY/endWindowX/endWindowY/displayID/bundleName 等，见 `frameworks/js/napi/selection_ability/js_selection_engine_setting.cpp`）；BusinessError.code/message 沿用 ErrorCode 枚举值 |
-| 获取方式 | import @ohos.selectionInput.selectionManager（模块名经 d.ts 映射，ETS 声明在仓内） |
+| 获取方式 | import @ohos.selectionInput.selectionManager（sdk声明文件：`interface/sdk-js/zh-cn/api/@ohos.selectionInput.selectionManager.d.ts`，工作区路径，标注 @systemapi [since 20-23]、@since 20 dynamic / 24 static；ETS 声明在仓内 `frameworks/ets/ets`） |
 
 ### 语义与场景
 
@@ -221,7 +221,7 @@
 | 错误码 | BusinessError 映射 ErrorCode（0 成功、参数错、服务不可达等） |
 | 线程与并发 | 回调在 JS 线程；重订阅同事件覆盖式处理 |
 | 容量与配额 | 取词频控见 [../knowledge/glossary.md](../knowledge/glossary.md) 取词频控一节（MAX_CALLS_PER_WINDOW 窗口频次上限） |
-| 稳定性等级 | 应用面契约：事件名与字段名随版本评审冻结 |
+| 稳定性等级 | 应用面契约：事件名与字段名随版本评审冻结；系统 API（d.ts @systemapi [since 20-23]，仅系统应用可用，三方不可见） |
 
 ### 知识关联
 
@@ -249,7 +249,7 @@
 | 模块与产物 | napi 模块名 selectionInput.SelectionPanel（`frameworks/js/napi/selection_panel/selection_panel_module.cpp` 注册；目标 selectionpanel_napi） |
 | 关键方法 | 本模块仅导出类型与常量：`PanelType` 属性（MENU_PANEL/MAIN_PANEL，`frameworks/js/napi/selection_panel/js_selection_panel.cpp` Init 注册，无函数导出）；应用侧经 `import { PanelInfo, PanelType } from '@ohos.selectionInput.SelectionPanel'` 导入类型后，面板创建/销毁走 selectionManager 模块的 createPanel/destroyPanel（见该组） |
 | 数据类型 | PanelInfo/PanelType 字段绑定（panelType/x/y/width/height；MENU_PANEL/MAIN_PANEL） |
-| 获取方式 | import @ohos.selectionInput.SelectionPanel |
+| 获取方式 | import @ohos.selectionInput.SelectionPanel（sdk声明文件：`interface/sdk-js/zh-cn/api/@ohos.selectionInput.SelectionPanel.d.ts`，工作区路径，同样标注 @systemapi [since 20-23]） |
 
 ### 语义与场景
 
@@ -268,7 +268,7 @@
 | 错误码 | 同 ErrorCode 映射（ERROR_PANEL_DESTROYED 等） |
 | 线程与并发 | JS 线程串行 |
 | 容量与配额 | 同类型面板单实例 |
-| 稳定性等级 | 应用面契约：与原生面板接口同步演进 |
+| 稳定性等级 | 应用面契约：与原生面板接口同步演进；系统 API（d.ts @systemapi，仅系统应用可用） |
 
 ### 知识关联
 
