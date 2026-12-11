@@ -54,7 +54,6 @@ using namespace OHOS::EventFwk;
 
 const bool REGISTER_RESULT = SystemAbility::MakeAndRegisterAbility(SelectionService::GetInstance().GetRefPtr());
 const unsigned int TIMEOUT_FOR_CONNECT_DISCONNECT = 5;
-sptr<ISelectionListener> SelectionService::listener_ { nullptr };
 
 SelectionExtensionAbilityConnection::SelectionExtensionAbilityConnection(int32_t userId)
 {
@@ -240,11 +239,25 @@ ErrCode SelectionService::UnregisterListener(const sptr<ISelectionListener>& lis
         return SelectionServiceError::UNAUTHENTICATED_ERROR;
     }
     std::lock_guard<std::mutex> lock(mutex_);
-    if (listener != nullptr && deathRecipient_ != nullptr) {
+    // 返回值保持历史语义(恒为 0),监听器一致性保护在 ClearListenerIfMatch 内实现,
+    // 避免 inner-api 跨线可观测的错误码行为变化。
+    ClearListenerIfMatch(listener);
+    return 0;
+}
+
+void SelectionService::ClearListenerIfMatch(const sptr<ISelectionListener>& listener)
+{
+    // 需在持有 mutex_ 的上下文中调用;调用方传入的 listener 必须与当前已注册的
+    // 监听器指向同一个远端 binder 对象才执行清理,防止陈旧 stub 误清当前注册。
+    if (listener == nullptr || listener_ == nullptr ||
+        listener->AsObject().GetRefPtr() != listener_->AsObject().GetRefPtr()) {
+        SELECTION_HILOGE("unregister listener skipped, registered listener mismatch or empty.");
+        return;
+    }
+    if (deathRecipient_ != nullptr) {
         listener->AsObject()->RemoveDeathRecipient(deathRecipient_);
     }
     listener_ = nullptr;
-    return 0;
 }
 
 void SelectionService::OnListenerDied(const wptr<IRemoteObject>& remote)

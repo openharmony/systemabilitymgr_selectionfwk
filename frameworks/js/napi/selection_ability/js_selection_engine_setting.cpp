@@ -158,6 +158,20 @@ static auto GetSelectionContentExecute = [](napi_env env, void *data) {
     asyncContext->errCode = g_selectionClient.GetSelectionContent(asyncContext->result);
 };
 
+static void RejectDeferredWithServiceError(napi_env env, napi_deferred deferred, int32_t errCode)
+{
+    int32_t jsErrCode = JsUtils::ConvertServiceErrorToJs(errCode);
+    std::string errMsg = JsUtils::ToMessage(jsErrCode);
+    napi_value message = nullptr;
+    napi_create_string_utf8(env, errMsg.c_str(), NAPI_AUTO_LENGTH, &message);
+    napi_value error = nullptr;
+    napi_create_error(env, nullptr, message, &error);
+    napi_value code = nullptr;
+    napi_create_int32(env, jsErrCode, &code);
+    napi_set_named_property(env, error, "code", code);
+    napi_reject_deferred(env, deferred, error);
+}
+
 static auto GetSelectionContentComplete = [](napi_env env, napi_status status, void *data) {
     if (data == nullptr) {
         SELECTION_HILOGE("Failed to create async work, data is nullptr");
@@ -166,16 +180,7 @@ static auto GetSelectionContentComplete = [](napi_env env, napi_status status, v
     GetSelectionContentAsyncContext *asyncContext = reinterpret_cast<GetSelectionContentAsyncContext *>(data);
 
     if (status != napi_ok || asyncContext->errCode != ERR_OK) {
-        int32_t err = JsUtils::ConvertServiceErrorToJs(asyncContext->errCode);
-        std::string errMsg = JsUtils::ToMessage(err);
-        napi_value error;
-        napi_value code;
-        napi_value message;
-        napi_create_string_utf8(env, errMsg.c_str(), NAPI_AUTO_LENGTH, &message);
-        napi_create_error(env, nullptr, message, &error);
-        napi_create_int32(env, err, &code);
-        napi_set_named_property(env, error, "code", code);
-        napi_reject_deferred(env, asyncContext->deferred, error);
+        RejectDeferredWithServiceError(env, asyncContext->deferred, asyncContext->errCode);
     } else {
         napi_value result = nullptr;
         napi_create_string_utf8(env, asyncContext->result.c_str(), asyncContext->result.size(), &result);
@@ -184,6 +189,25 @@ static auto GetSelectionContentComplete = [](napi_env env, napi_status status, v
     napi_delete_async_work(env, asyncContext->work);
     delete asyncContext;
 };
+
+static napi_status QueueGetSelectionContentWork(napi_env env, GetSelectionContentAsyncContext *asyncContext)
+{
+    napi_value resource = nullptr;
+    napi_create_string_utf8(env, "GetContent", NAPI_AUTO_LENGTH, &resource);
+    napi_status workStatus = napi_create_async_work(env, nullptr, resource, GetSelectionContentExecute,
+        GetSelectionContentComplete, reinterpret_cast<void *>(asyncContext), &asyncContext->work);
+    if (workStatus != napi_ok) {
+        SELECTION_HILOGE("create async work failed, status: %{public}d!", workStatus);
+        return workStatus;
+    }
+    napi_status queueStatus = napi_queue_async_work(env, asyncContext->work);
+    if (queueStatus != napi_ok) {
+        SELECTION_HILOGE("queue async work failed, status: %{public}d!", queueStatus);
+        napi_delete_async_work(env, asyncContext->work);
+        asyncContext->work = nullptr;
+    }
+    return queueStatus;
+}
 
 static uint64_t GetNowMs()
 {
@@ -239,7 +263,7 @@ napi_value JsSelectionEngineSetting::GetSelectionContent(napi_env env, napi_call
     }
 
     auto asyncContext = new (std::nothrow) GetSelectionContentAsyncContext();
-        if (asyncContext == nullptr) {
+    if (asyncContext == nullptr) {
         SELECTION_HILOGE("Create GetSelectionContentAsyncContext failed.");
         return nullptr;
     }
@@ -248,12 +272,10 @@ napi_value JsSelectionEngineSetting::GetSelectionContent(napi_env env, napi_call
     napi_value result = nullptr;
     napi_create_promise(env, &asyncContext->deferred, &result);
 
-    napi_value resource = nullptr;
-    napi_create_string_utf8(env, "GetContent", NAPI_AUTO_LENGTH, &resource);
-
-    napi_create_async_work(env, nullptr, resource, GetSelectionContentExecute, GetSelectionContentComplete,
-        reinterpret_cast<void *>(asyncContext), &asyncContext->work);
-    napi_queue_async_work(env, asyncContext->work);
+    if (QueueGetSelectionContentWork(env, asyncContext) != napi_ok) {
+        RejectDeferredWithServiceError(env, asyncContext->deferred, SelectionServiceError::INVALID_DATA);
+        delete asyncContext;
+    }
 
     return result;
 }

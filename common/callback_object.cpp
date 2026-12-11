@@ -25,32 +25,41 @@ JSCallbackObject::JSCallbackObject(napi_env env, napi_value callback, std::threa
     std::shared_ptr<AppExecFwk::EventHandler> jsHandler)
     : env_(env), threadId_(threadId), jsHandler_(jsHandler)
 {
+    if (jsHandler == nullptr) {
+        SELECTION_HILOGE("JSCallbackObject created without event handler, callback ref may leak!");
+    }
     napi_create_reference(env, callback, 1, &callback_);
 }
 
 JSCallbackObject::~JSCallbackObject()
 {
-    if (callback_ != nullptr) {
-        if (threadId_ == std::this_thread::get_id()) {
-            napi_delete_reference(env_, callback_);
-            env_ = nullptr;
-            return;
-        }
-        isDone_ = std::make_shared<BlockData<bool>>(MAX_TIMEOUT, false);
-        std::string type = "~JSCallbackObject";
-        auto eventHandler = jsHandler_;
-        if (eventHandler == nullptr) {
-            SELECTION_HILOGE("eventHandler is nullptr!");
-            return;
-        }
-        auto task = [env = env_, callback = callback_, isDone = isDone_]() {
-            napi_delete_reference(env, callback);
-            bool isFinish = true;
-            isDone->SetValue(isFinish);
-        };
-        eventHandler->PostTask(task, type);
-        isDone_->GetValue();
+    if (callback_ == nullptr) {
+        env_ = nullptr;
+        return;
     }
+    if (threadId_ == std::this_thread::get_id()) {
+        napi_delete_reference(env_, callback_);
+        env_ = nullptr;
+        return;
+    }
+    auto eventHandler = jsHandler_;
+    if (eventHandler == nullptr) {
+        SELECTION_HILOGE("eventHandler is nullptr, callback reference will leak!");
+        env_ = nullptr;
+        return;
+    }
+    isDone_ = std::make_shared<BlockData<bool>>(MAX_TIMEOUT, false);
+    std::string type = "~JSCallbackObject";
+    auto task = [env = env_, callback = callback_, isDone = isDone_]() {
+        napi_delete_reference(env, callback);
+        isDone->SetValue(true);
+    };
+    if (!eventHandler->PostTask(task, type)) {
+        SELECTION_HILOGE("post callback release task failed, callback reference will leak!");
+        env_ = nullptr;
+        return;
+    }
+    isDone_->GetValue();
     env_ = nullptr;
 }
 
@@ -99,7 +108,35 @@ JSMsgHandlerCallbackObject::~JSMsgHandlerCallbackObject()
         env_ = nullptr;
         return;
     }
-    SELECTION_HILOGW("Thread id is not same, abstract destructor is run in muti-thread!");
+    if (onTerminatedCallback_ == nullptr && onMessageCallback_ == nullptr) {
+        env_ = nullptr;
+        return;
+    }
+    auto eventHandler = GetEventHandler();
+    if (eventHandler == nullptr) {
+        SELECTION_HILOGE("eventHandler is nullptr, msg handler references will leak!");
+        env_ = nullptr;
+        return;
+    }
+    auto isDone = std::make_shared<BlockData<bool>>(MAX_TIMEOUT, false);
+    std::string type = "~JSMsgHandlerCallbackObject";
+    auto task = [env = env_, onTerminated = onTerminatedCallback_, onMessage = onMessageCallback_,
+        isDone]() {
+        if (onTerminated != nullptr) {
+            napi_delete_reference(env, onTerminated);
+        }
+        if (onMessage != nullptr) {
+            napi_delete_reference(env, onMessage);
+        }
+        isDone->SetValue(true);
+    };
+    if (!eventHandler->PostTask(task, type)) {
+        SELECTION_HILOGE("post msg handler release task failed, references will leak!");
+        env_ = nullptr;
+        return;
+    }
+    isDone->GetValue();
+    SELECTION_HILOGW("Thread id is not same, destructor posts async reference delete to js thread!");
     env_ = nullptr;
 }
 

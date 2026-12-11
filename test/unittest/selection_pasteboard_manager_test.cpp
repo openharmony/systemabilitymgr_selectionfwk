@@ -15,6 +15,11 @@
 
 #include "gtest/gtest.h"
 
+#include <atomic>
+#include <chrono>
+#include <future>
+#include <thread>
+
 #include "selection_pasteboard_manager.h"
 #include "selection_errors.h"
 
@@ -335,6 +340,50 @@ HWTEST_F(SelectionPasteboardManagerTest, SelectionPasteboardManager026, TestSize
         ASSERT_EQ(ret, SelectionServiceError::INVALID_DATA)
             << "Iteration " << i << " returned unexpected error code";
     }
+}
+
+/**
+ * @tc.name: SelectionPasteboardManager027
+ * @tc.desc: Cleanup waits for the in-flight async InjectCtrlC before returning
+ * @tc.type: FUNC
+ */
+HWTEST_F(SelectionPasteboardManagerTest, SelectionPasteboardManager027, TestSize.Level0)
+{
+    std::cout << "SelectionPasteboardManager027 start" << std::endl;
+    SelectionPasteboardManager manager;
+    std::promise<int32_t> injectPromise;
+    manager.injectCtrlCFuture_ = injectPromise.get_future();
+    ASSERT_TRUE(manager.injectCtrlCFuture_.valid());
+    std::atomic<bool> injectFinished = false;
+    std::thread injectThread([&injectPromise, &injectFinished]() {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        injectFinished.store(true);
+        injectPromise.set_value(ERR_OK);
+    });
+
+    manager.Cleanup();
+    // Cleanup 返回时注入线程必须已完成:证明销毁 uinput fd 前执行了 WaitForPendingAsync
+    ASSERT_TRUE(injectFinished.load());
+    injectThread.join();
+}
+
+/**
+ * @tc.name: SelectionPasteboardManager028
+ * @tc.desc: Cleanup without pending async injection returns immediately
+ * @tc.type: FUNC
+ */
+HWTEST_F(SelectionPasteboardManagerTest, SelectionPasteboardManager028, TestSize.Level0)
+{
+    std::cout << "SelectionPasteboardManager028 start" << std::endl;
+    SelectionPasteboardManager manager;
+    ASSERT_FALSE(manager.injectCtrlCFuture_.valid());
+
+    auto startTime = std::chrono::steady_clock::now();
+    manager.Cleanup();
+    auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - startTime).count();
+    // 无在途注入时不允许产生有界等待级别的阻塞
+    ASSERT_LT(elapsedMs, 100);
 }
 
 } // namespace OHOS::SelectionFwk
