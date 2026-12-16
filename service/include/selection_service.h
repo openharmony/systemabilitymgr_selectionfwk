@@ -113,6 +113,7 @@ public:
     void HandleCommonEvent(const EventFwk::CommonEventData &data);
     bool GetScreenLockedFlag();
     void WatchExtAbilityInstalled(const std::string& bundleName, const std::string& abilityName);
+    void ClearListenerForAppSwitch();
 
     // 剪贴板操作方法（供 SelectionInputMonitor 调用）
     int GetPasteboardContent(std::string& content, uint32_t windowId, const std::string& bundleName);
@@ -150,6 +151,7 @@ private:
     void SynchronizeSelectionConfig();
     void OnListenerDied(const wptr<IRemoteObject>& remote);
     void ClearListenerIfMatch(const sptr<ISelectionListener>& listener);
+    void ClearListenerLocked();
 
     // 配置同步辅助函数
     std::optional<SelectionConfig> LoadDatabaseSelectionConfig();

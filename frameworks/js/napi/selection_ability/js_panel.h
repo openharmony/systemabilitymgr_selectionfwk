@@ -84,6 +84,7 @@ private:
         std::shared_ptr<SelectionPanel> selectionPanel = nullptr;
         std::shared_ptr<NativeReference> contentStorage = nullptr;
         JsEventInfo info;
+        bool queuePushed{ false };
         PanelContentContext(napi_env env, napi_callback_info info) : Context(nullptr, nullptr)
         {
             napi_value self = nullptr;
@@ -113,8 +114,10 @@ private:
     static napi_value JsNew(napi_env env, napi_callback_info info);
     static std::shared_ptr<SelectionPanel> UnwrapPanel(napi_env env, napi_value thisVar);
     static void PrintEditorQueueInfoIfTimeout(int64_t start, const JsEventInfo &currentInfo);
+    static bool WaitJsQueueFront(const std::shared_ptr<PanelContentContext> &ctxt);
     static const std::string CLASS_NAME;
     static thread_local napi_ref panelConstructorRef_;
+    static thread_local napi_env panelConstructorEnv_;
     std::shared_ptr<SelectionPanel> selectionPanel_ = nullptr;
     static std::mutex panelConstructorMutex_;
     static FFRTBlockQueue<JsEventInfo> jsQueue_;

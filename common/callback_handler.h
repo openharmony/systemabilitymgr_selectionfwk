@@ -18,6 +18,7 @@
 #include <functional>
 #include "selectionmethod_trace.h"
 #include "callback_object.h"
+#include "selection_log.h"
 #include "util.h"
 #include "napi/native_api.h"
 #include "napi/native_node_api.h"
@@ -40,6 +41,10 @@ public:
             if (object == nullptr) {
                 continue;
             }
+            if (object->threadId_ != std::this_thread::get_id()) {
+                SELECTION_HILOG("threadId not same, skip before opening handle scope!");
+                continue;
+            }
             JsUtil::ScopeGuard scopeGuard(object->env_);
             napi_value jsOutput = nullptr;
             Execute(object, argContainer, jsOutput);
@@ -52,7 +57,11 @@ public:
         SelectionMethodSyncTrace tracer("Traverse callback with output");
         for (const auto &object : objects) {
             if (object == nullptr) {
-                break;
+                continue;
+            }
+            if (object->threadId_ != std::this_thread::get_id()) {
+                SELECTION_HILOG("threadId not same, skip before opening handle scope!");
+                continue;
             }
             JsUtil::ScopeGuard scopeGuard(object->env_);
             napi_value jsOutput = nullptr;

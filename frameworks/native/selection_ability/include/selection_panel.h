@@ -59,6 +59,7 @@ public:
     void ClearPanelListener(const std::string &type);
     uint32_t GetWindowId();
     bool IsPanelShowing();
+    bool IsDestroyed() const { return  destroyed_.load(); }
 
 private:
     std::string GeneratePanelName();

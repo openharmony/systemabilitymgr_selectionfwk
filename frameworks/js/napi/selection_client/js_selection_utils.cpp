@@ -33,6 +33,11 @@ napi_status JsSelectionUtils::GetValue(napi_env env, napi_value in, PanelInfo &o
     int32_t panelType = 0;
     status = JsUtils::GetValue(env, propType, panelType);
     CHECK_RETURN((status == napi_ok), "no value of panelType ", status);
+    if (panelType != static_cast<int32_t>(PanelType::MAIN_PANEL) &&
+        PanelType != static_cast<int32_t>(PanelType::MENU_PANEL)) {
+        SELECTION_HILOGE("invalied panelType: %{public}d", panelType);
+        return napi_invalid_arg;
+        }
     out.panelType = PanelType(panelType);
 
     bool ret = JsUtil::Object::ReadProperty(env, in, "x", out.x);

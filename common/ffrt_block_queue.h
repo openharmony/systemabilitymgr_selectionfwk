@@ -25,7 +25,10 @@ namespace OHOS {
 namespace SelectionFwk {
 template<typename T> class FFRTBlockQueue {
 public:
-    explicit FFRTBlockQueue(uint32_t timeout) : timeout_(timeout)
+    static constexpr size_t DEFAULT_CAPACITY = 100;
+
+    explicit FFRTBlockQueue(uint32_t timeout, size_t capacity = DEFAULT_CAPACITY)
+        : timeout_(timeout), capacity_(capacity)
     {
     }
 
@@ -41,10 +44,14 @@ public:
         cv_.notify_all();
     }
 
-    void Push(const T &data)
+    bool Push(const T &data)
     {
         std::unique_lock<ffrt::mutex> lock(queuesMutex_);
+        if (queues_.size() >= capacity_) {
+            return false;
+        }
         queues_.push(data);
+        return true;
     }
 
     bool Wait(const T &data)
@@ -87,6 +94,7 @@ public:
 
 private:
     const uint32_t timeout_;
+    const size_t capacity_;
     ffrt::mutex queuesMutex_;
     std::queue<T> queues_;
     ffrt::condition_variable cv_;

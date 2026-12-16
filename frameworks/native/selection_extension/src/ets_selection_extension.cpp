@@ -133,6 +133,10 @@ ani_ref EtsSelectionExtension::CallObjectMethod(bool withResult, const char *nam
         SELECTION_HILOGI("null env");
         return nullptr;
     }
+    if (etsObj_ == nullptr) {
+        SELECTION_HILOGE("etsObj_ is nullptr, module load failed in Init");
+        return nullptr;
+    }
     if ((status = env->Class_FindMethod(etsObj_->aniCls, name, signature, &method)) != ANI_OK) {
         SELECTION_HILOGE("Class_FindMethod status : %{public}d", status);
         return nullptr;

@@ -46,6 +46,7 @@ constexpr size_t ARGC_TWO = 2;
 
 static constexpr int MAX_CALLS_PER_WINDOW = 50;
 static constexpr int WINDOW_MS = 500;
+static constexpr size_t MAX_CALLBACKS_PER_TYPE = 50;
 static std::mutex g_getSelectionContentCounterMutex;
 
 const std::string JsSelectionEngineSetting::KDS_CLASS_NAME = "SelectionAbility";
@@ -56,6 +57,20 @@ std::mutex JsSelectionEngineSetting::eventHandlerMutex_;
 std::shared_ptr<AppExecFwk::EventHandler> JsSelectionEngineSetting::handler_{ nullptr };
 std::recursive_mutex JsSelectionEngineSetting::listenerMutex_;
 sptr<ISelectionListener> JsSelectionEngineSetting::listenerStub_ { nullptr };
+sptr<IRemoteObiect::DeathRecipient> JsSelectionEngineSetting::saDeathRecipient_ {nullptr};
+bool JsSelectionEngineSetting::saRecipientAttached_ = false;
+
+namespace {
+class SelectionSADeathRecipient : public IRemoteObiect::DeathRecipient {
+public:
+    void OnRemoteDied(const wptr<IRemoteObiect> &Object) override
+    {
+        SELECTION_HILOGE("selection SA died, clear stale listener stub");
+        JsSelectionEngineSetting::OnSADied();
+    }
+};
+} // namespace
+
 static SelectionClient &g_selectionClient = SelectionClient::GetInstance();
 static std::deque<uint64_t> g_getSelectionContentCounter;
 
@@ -85,12 +100,23 @@ napi_value JsSelectionEngineSetting::Subscribe(napi_env env, napi_callback_info 
     std::shared_ptr<JSCallbackObject> callback =
         std::make_shared<JSCallbackObject>(env, argv[1], std::this_thread::get_id(),
             AppExecFwk::EventHandler::Current());
-    auto engine = JsSelectionEngineSetting::GetJsSelectionEngineSetting();
+    SFErrorCode regErr = EXCEPTION_SUCCESS;
+    auto engine = JsSelectionEngineSetting::GetJsSelectionEngineSetting(&regErr);
     if (engine == nullptr) {
         SELECTION_HILOGI("engine is nullptr.");
         return nullptr;
     }
-    engine->RegisterListener(argv[ARGC_ONE], type, callback);
+    if (regErr != EXCEPTION_SUCCESS) {
+        SELECTION_HILOGE("register listener to service failed, erCode: %{public}d!", regErr);
+        JsUtils::ThrowException(env, regErr, "register listener to service failed", TYPE_NONE);
+        return nullptr;
+    }
+    auto regRet = engine->RegisterListener(argv[ARGC_ONE], type, callback);
+    if (regRet != EXCEPTION_SUCCESS) {
+        SELECTION_HILOGE("register listener failed, errCode: %{public}d!", regRet);
+        JsUtils::ThrowException(env, regRet, "too many callbacks for this type", TYPE_NONE);
+        return nullptr;
+    }
     napi_value result = nullptr;
     napi_get_null(env, &result);
     return result;
@@ -122,8 +148,13 @@ napi_value JsSelectionEngineSetting::UnSubscribe(napi_env env, napi_callback_inf
     argv[1] = paramType == napi_function ? argv[1] : nullptr;
 
     SELECTION_HILOGD("unsubscribe type: %{public}s.", type.c_str());
-    auto delegate = reinterpret_cast<JsSelectionEngineSetting *>(JsUtils::GetNativeSelf(env, info));
+    std::shared_ptr<JsSelectionEngineSetting> delegate;
+    {
+        std::lock_guard<std::mutex> lock(selectionMutex_);
+        delegate = selectionDelegate_;
+    }
     if (delegate == nullptr) {
+        SELECTION_HILOGI("selectionDelegate_ is nullptr, on() was never called.");
         return nullptr;
     }
     delegate->UnRegisterListener(argv[ARGC_ONE], type);
@@ -330,7 +361,10 @@ napi_status JsSelectionEngineSetting::WaitAndDestroyPanel(std::shared_ptr<Select
 {
     JsEventInfo destroyInfo { std::chrono::system_clock::now(), JsEvent::DESTROY_PANEL };
     auto& jsQueue = JsPanel::GetJsQueue();
-    jsQueue.Push(destroyInfo);
+    if (!jsQueue.Push(destroyInfo)) {
+        SELECTION_HILOGE("destroyPanel push failed, js queue is full, abort destroy");
+        return napi_generic_failure;
+    }
     // 等待 destroyInfo 成为队首；超时后用 GetFront 校验，仅当队首确认为自身事件时
     // 才执行销毁与出队，避免弹出其他调用者的事件导致队列错乱。
     constexpr int32_t maxDestroyWaitRounds = 50;
@@ -408,25 +442,33 @@ napi_value JsSelectionEngineSetting::DestroyPanel(napi_env env, napi_callback_in
     return asyncCall.Call(env, exec, "destroyPanel");
 }
 
-void JsSelectionEngineSetting::RegisterListener(napi_value callback, std::string type,
+SFErrorCode JsSelectionEngineSetting::RegisterListener(napi_value callback, std::string type,
     std::shared_ptr<JSCallbackObject> callbackObj)
 {
     SELECTION_HILOGI("RegisterListener %{public}s", type.c_str());
     std::lock_guard<std::recursive_mutex> lock(mutex_);
-    if (jsCbMap_.empty() || jsCbMap_.find(type) == jsCbMap_.end()) {
+    auto typeIt = jsCbMap_.find(type);
+    if (typeIt == jsCbMap_.end() || typeIt->second.empty()) {
         SELECTION_HILOGI("methodName %{public}s is not registered!", type.c_str());
     }
-    auto callbacks = jsCbMap_[type];
+    static const std::vector<std::shared_ptr<JSCallbackObject>> emptyCallbacks;
+    const auto &callbacks = (typeIt != jsCbMap_.end()) ? typeIt->second : emptyCallbacks;
     bool ret = std::any_of(callbacks.begin(), callbacks.end(), [&callback](std::shared_ptr<JSCallbackObject> cb) {
         return JsUtils::Equals(cb->env_, callback, cb->callback_, cb->threadId_);
     });
     if (ret) {
         SELECTION_HILOGI("JsSelectionEngineSetting callback already registered!");
-        return;
+        return EXCEPTION_SUCCESS;
+    }
+    if (callbacks.size() >= MAX_CALLBACKS_PER_TYPE) {
+        SELECTION_HILOGE("too many callbacks for %{public}s, size: %{public}zu, reject",
+            type.c_str(), callbacks.size());
+        return EXCEPTION_TOO_FREQUENT;
     }
 
     SELECTION_HILOGI("add %{public}s callbackObj into jsCbMap_.", type.c_str());
     jsCbMap_[type].push_back(std::move(callbackObj));
+    return EXCEPTION_SUCCESS;
 }
 
 void JsSelectionEngineSetting::UnRegisterListener(napi_value callback, std::string type)
@@ -484,8 +526,12 @@ bool JsSelectionEngineSetting::RemoveCallbackFromMap(napi_value callback, const 
     return jsCbMap_.empty();
 }
 
-std::shared_ptr<JsSelectionEngineSetting> JsSelectionEngineSetting::GetJsSelectionEngineSetting()
+std::shared_ptr<JsSelectionEngineSetting> JsSelectionEngineSetting::GetJsSelectionEngineSetting(
+    SFErrorCode *ErrorCode)
 {
+    if (errCode != nullptr) {
+        *errCode = EXCEPTION_SUCCESS;
+    }
     if (selectionDelegate_ == nullptr) {
         std::lock_guard<std::mutex> lock(selectionMutex_);
         if (selectionDelegate_ == nullptr) {
@@ -510,9 +556,19 @@ std::shared_ptr<JsSelectionEngineSetting> JsSelectionEngineSetting::GetJsSelecti
         }
     }
     if (needRegister) {
-        RegisterListenerToService(selectionDelegate_);
+        SFErrorCode regErr = RegisterListenerToService(selectionDelegate_);
+        if (errCode != nullptr) {
+            *errCode = regErr;
+        }
     }
     return selectionDelegate_;
+}
+
+void JsSelectionEngineSetting::OnSADied()
+{
+    std::lock_guard<std::recursive_mutex> lock(listenerMutex_);
+    listenerStub_ = nullptr;
+    saRecipientAttached_ = false;
 }
 
 SFErrorCode JsSelectionEngineSetting::RegisterListenerToService(
@@ -535,6 +591,16 @@ SFErrorCode JsSelectionEngineSetting::RegisterListenerToService(
             return EXCEPTION_SELECTION_SERVICE;
         }
         listenerStub = listenerStub_;
+    }
+    {
+        std::lock_guard<std::recursive_mutex> lock(listenerMutex_);
+        if (saDeathRecipient_ == nullptr) {
+            saDeathRecipient_ = new (std::nothrow) SelectionSADeathRecipient();
+        }
+        if (saDeathRecipient_ != nullptr && !saRecipientAttached_ &&
+            proxy->AsObject()->AddDeathRecipient(saDeathRecipient_)) {
+            saRecipientAttached_ = true;
+        }
     }
     SELECTION_HILOGI("Begin calling SA RegisterListener!");
     if (proxy->RegisterListener(listenerStub) != ERR_OK) {
@@ -619,6 +685,9 @@ napi_status JsSelectionEngineSetting::CheckArguments(napi_env env, size_t argc, 
         napi_invalid_arg);
     status = OHOS::SelectionFwk::JsSelectionUtils::GetValue(env, argv[1], ctxt->panelInfo);
     PARAM_CHECK_RETURN(env, status == napi_ok, "js param info covert failed!", TYPE_NONE, napi_invalid_arg);
+    PARAM_CHECK_RETURN(env,
+        ctxt->panelInfo.PanelType == panelType::MAIN_PANEL || ctxt->panelInfo.panelType == PanelType::MENU_PANEL,
+        "js param is invalied: panelType is out of range!", TYPE_NONE, napi_invalid_arg);
     PARAM_CHECK_RETURN(env, ctxt->panelInfo.x >= 0 && ctxt->panelInfo.y >= 0 && ctxt->panelInfo.width > 0 &&
         ctxt->panelInfo.height > 0, "js param is invalid: x/y cannot be negative, width/height must be positive!",
         TYPE_NONE, napi_invalid_arg);
@@ -638,11 +707,12 @@ std::shared_ptr<JsSelectionEngineSetting::SelectionEntry> JsSelectionEngineSetti
     std::shared_ptr<SelectionEntry> entry = nullptr;
     {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (jsCbMap_[type].empty()) {
+        auto typeIt = jsCbMap_.find(type);
+        if (typeIt == jsCbMap_.end() || typeIt->second.empty()) {
             SELECTION_HILOGI("%{public}s cb-vector is empty.", type.c_str());
             return nullptr;
         }
-        entry = std::make_shared<SelectionEntry>(jsCbMap_[type], type);
+        entry = std::make_shared<SelectionEntry>(typeIt->second, type);
     }
     if (entrySetter != nullptr) {
         entrySetter(*entry);

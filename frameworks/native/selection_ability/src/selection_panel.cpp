@@ -38,7 +38,7 @@ std::atomic<uint32_t> SelectionPanel::sequenceId_ { 0 };
 constexpr int32_t MAXWAITTIMES = 3;
 constexpr int32_t WAITTIME = 100000;
 
-static std::map<PanelType, std::string> windowTypeToName = {
+static const std::map<PanelType, std::string> windowTypeToName = {
     {PanelType::MAIN_PANEL, "SelectionMainFwkWindow"},
     {PanelType::MENU_PANEL, "SelectionMenuFwkWindow"}
 };
@@ -68,7 +68,12 @@ int32_t SelectionPanel::CreatePanel(
     OHOS::Rosen::Rect windowRect = {x_, y_, width_, height_};
     baseOp->SetWindowRect(windowRect);
     WMError wmError = WMError::WM_OK;
-    auto windowName = windowTypeToName[panelInfo.panelType];
+    auto nameIt = windowTypeToName.find(panelInfo.panelType);
+    if (nameIt == windowTypeToName.end()) {
+        SELECTION_HILOGE("invalied panelType: %{public}d", static_cast<int32_t>(panelInfo.PanelType));
+        return ErrorCode::ERROR_SELECTION_SERVICE;
+    }
+    auto windowName = nameIt->second;
     sptr<Rosen::Window> window = Rosen::Window::Create(windowName, baseOp, context, wmError);
     SELECTION_HILOGI("Window creation returns %{public}d", wmError);
     if (!window) {

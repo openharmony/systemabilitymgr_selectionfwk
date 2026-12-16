@@ -128,6 +128,11 @@ bool JsKeyboardArea::Read(napi_env env, napi_value jsObject, PanelAdjustInfo &na
 void PanelListenerImpl::Subscribe(uint32_t windowId, const std::string &type,
     std::shared_ptr<JSCallbackObject> cbObject)
 {
+    if (windowId == static_cast<uint32_t>(ErrorCode::ERROR_PANEL_DESTROYED)) {
+        SELECTION_HILOGE("reject subscribe with sentinel wondpwId of destroyed panel, type: %{public}s",
+            type.c_str());
+        return;
+    }
     callbacks_.Compute(windowId, [cbObject, &type](auto windowId, TypeMap& cbs) {
         if (cbs.find(type) == cbs.end()) {
             cbs.try_emplace(type, CallbackVector {cbObject});
