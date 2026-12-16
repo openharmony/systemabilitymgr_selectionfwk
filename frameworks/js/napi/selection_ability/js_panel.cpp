@@ -133,7 +133,7 @@ napi_value JsPanel::SetUiContent(napi_env env, napi_callback_info info)
         PARAM_CHECK_RETURN(env, JsUtils::GetValue(env, argv[0], ctxt->path) == napi_ok,
             "js param path covert failed, must be string!", TYPE_NONE, status);
         ctxt->info = { std::chrono::system_clock::now(), JsEvent::SET_UI_CONTENT };
-        ctxt->queuePushed = jsQueue_.push(ctxt->info);
+        ctxt->queuePushed = jsQueue_.Push(ctxt->info);
         if (!ctxt->queuePushed) {
             SELECTION_HILOGE("setUiContent push failed, js queue is full");
             return napi_generic_failure;
@@ -370,7 +370,7 @@ bool JsPanel::WaitJsQueueFront(const std::shared_ptr<PanelContentContext> &ctxt)
     bool isFront = jsQueue_.Wait(ctxt->info);
     PrintEditorQueueInfoIfTimeout(start, ctxt->info);
     if (!isFront) {
-        SELECTION_HILOGE("moveTo wait queue timeout, abort to avoid queue misalignment");
+        SELECTION_HILOGE("wait queue timeout, abort to avoid queue misalignment");
         jsQueue_.Remove(ctxt->info);
         ctxt->SetErrorCode(SFErrorCode::EXCEPTION_SELECTION_SERVICE);
         return false;

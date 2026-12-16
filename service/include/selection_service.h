@@ -150,8 +150,8 @@ private:
     void HandleFocusChanged(const sptr<Rosen::FocusChangeInfo> &focusChangeInfo, bool isFocused);
     void SynchronizeSelectionConfig();
     void OnListenerDied(const wptr<IRemoteObject>& remote);
-    void ClearListenerIfMatch(const sptr<ISelectionListener>& listener);
     void ClearListenerLocked();
+    void ClearListenerIfMatch(const sptr<ISelectionListener>& listener);
 
     // 配置同步辅助函数
     std::optional<SelectionConfig> LoadDatabaseSelectionConfig();

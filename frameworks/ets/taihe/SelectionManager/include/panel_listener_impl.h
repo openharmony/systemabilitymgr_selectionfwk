@@ -19,9 +19,9 @@
 
 #include <mutex>
 #include "concurrent_map.h"
+#include "selection_log.h"
 #include "selection_panel.h"
 #include "panel_status_listener.h"
-#include "selection_log.h"
 #include "ani_common.h"
 
 namespace OHOS {

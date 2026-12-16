@@ -25,17 +25,17 @@ std::shared_ptr<EtsSelectionEngineSetting> EtsSelectionEngineSetting::selectionD
 std::mutex EtsSelectionEngineSetting::selectionMutex_;
 std::recursive_mutex EtsSelectionEngineSetting::listenerMutex_;
 sptr<ISelectionListener> EtsSelectionEngineSetting::listenerStub_ = nullptr;
-sptr<IRemoteObiect::DeathRecipient> EtsSelectionEngineSetting::saDeathRecipient_ = nullptr;
+sptr<IRemoteObject::DeathRecipient> EtsSelectionEngineSetting::saDeathRecipient_ = nullptr;
 bool EtsSelectionEngineSetting::saRecipientAttached_ = false;
 
-staic constexpr size_t MAX_CALLBACKS_PER_TYPE = 50;
+static constexpr size_t MAX_CALLBACKS_PER_TYPE = 50;
 
 namespace {
-class SelectionSADeathRecipient : public IRemoteObiect::DeathRecipient {
+class SelectionSADeathRecipient : public IRemoteObject::DeathRecipient {
 public:
-    void OnRemoteDied(const wptr<IRemoteObiect> &object) override
+    void OnRemoteDied(const wptr<IRemoteObject> &object) override
     {
-        SELECTION_HILOG("selection SA died, clear stale listener stub");
+        SELECTION_HILOGE("selection SA died, clear stale listener stub");
         EtsSelectionEngineSetting::OnSADied();
     }
 };
@@ -89,7 +89,7 @@ int32_t EtsSelectionEngineSetting::Subscribe(const std::string &type, callbackTy
     }
 
     if (regErr != EXCEPTION_SUCCESS) {
-        SELECTION_HILOGE("register listener to service failed, errCode: %{pubilc}d!", refErr);
+        SELECTION_HILOGE("register listener to service failed, errCode: %{public}d!", regErr);
         return regErr;
     }
     return engine->RegisterListener(type, std::forward<callbackTypePara>(cb));
@@ -217,11 +217,11 @@ SFErrorCode EtsSelectionEngineSetting::RegisterListener(const std::string &type,
     SELECTION_HILOGI("RegisterListener %{public}s", type.c_str());
     std::lock_guard<std::recursive_mutex> lock(mutex_);
     auto typeIt = EtsCbMap_.find(type);
-    if (typeIt = EtsCbMap_.end() || typeIt->second.empty()) {
+    if (typeIt == EtsCbMap_.end() || typeIt->second.empty()) {
         SELECTION_HILOGI("methodName %{public}s is not registered!", type.c_str());
     }
     static const std::vector<callbackTypePara> emptyCallbacks;
-    const auto &callbacks = (typeIt != Ets .end()) ? typeIt->second : emptyCallbacks;
+    const auto &callbacks = (typeIt != EtsCbMap_.end()) ? typeIt->second : emptyCallbacks;
     bool ret = std::any_of(callbacks.begin(), callbacks.end(), [&cb](const auto &callback) {
         return callback == cb;
     });

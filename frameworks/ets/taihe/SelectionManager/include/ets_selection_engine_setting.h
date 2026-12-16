@@ -46,7 +46,7 @@ private:
     std::recursive_mutex mutex_;
     static std::recursive_mutex listenerMutex_;
     static sptr<ISelectionListener> listenerStub_;
-    static sptr<IRemoteObiect::DeathRecipient> saDeathRecipient_;
+    static sptr<IRemoteObject::DeathRecipient> saDeathRecipient_;
     static bool saRecipientAttached_;
 };
 } // namespace SelectionFwk

@@ -57,13 +57,13 @@ std::mutex JsSelectionEngineSetting::eventHandlerMutex_;
 std::shared_ptr<AppExecFwk::EventHandler> JsSelectionEngineSetting::handler_{ nullptr };
 std::recursive_mutex JsSelectionEngineSetting::listenerMutex_;
 sptr<ISelectionListener> JsSelectionEngineSetting::listenerStub_ { nullptr };
-sptr<IRemoteObiect::DeathRecipient> JsSelectionEngineSetting::saDeathRecipient_ {nullptr};
+sptr<IRemoteObject::DeathRecipient> JsSelectionEngineSetting::saDeathRecipient_ {nullptr};
 bool JsSelectionEngineSetting::saRecipientAttached_ = false;
 
 namespace {
-class SelectionSADeathRecipient : public IRemoteObiect::DeathRecipient {
+class SelectionSADeathRecipient : public IRemoteObject::DeathRecipient {
 public:
-    void OnRemoteDied(const wptr<IRemoteObiect> &Object) override
+    void OnRemoteDied(const wptr<IRemoteObject> &object) override
     {
         SELECTION_HILOGE("selection SA died, clear stale listener stub");
         JsSelectionEngineSetting::OnSADied();
@@ -107,7 +107,7 @@ napi_value JsSelectionEngineSetting::Subscribe(napi_env env, napi_callback_info 
         return nullptr;
     }
     if (regErr != EXCEPTION_SUCCESS) {
-        SELECTION_HILOGE("register listener to service failed, erCode: %{public}d!", regErr);
+        SELECTION_HILOGE("register listener to service failed, errCode: %{public}d!", regErr);
         JsUtils::ThrowException(env, regErr, "register listener to service failed", TYPE_NONE);
         return nullptr;
     }
@@ -527,7 +527,7 @@ bool JsSelectionEngineSetting::RemoveCallbackFromMap(napi_value callback, const 
 }
 
 std::shared_ptr<JsSelectionEngineSetting> JsSelectionEngineSetting::GetJsSelectionEngineSetting(
-    SFErrorCode *ErrorCode)
+    SFErrorCode *errCode)
 {
     if (errCode != nullptr) {
         *errCode = EXCEPTION_SUCCESS;
@@ -686,8 +686,8 @@ napi_status JsSelectionEngineSetting::CheckArguments(napi_env env, size_t argc, 
     status = OHOS::SelectionFwk::JsSelectionUtils::GetValue(env, argv[1], ctxt->panelInfo);
     PARAM_CHECK_RETURN(env, status == napi_ok, "js param info covert failed!", TYPE_NONE, napi_invalid_arg);
     PARAM_CHECK_RETURN(env,
-        ctxt->panelInfo.PanelType == panelType::MAIN_PANEL || ctxt->panelInfo.panelType == PanelType::MENU_PANEL,
-        "js param is invalied: panelType is out of range!", TYPE_NONE, napi_invalid_arg);
+        ctxt->panelInfo.panelType == PanelType::MAIN_PANEL || ctxt->panelInfo.panelType == PanelType::MENU_PANEL,
+        "js param is invalid: panelType is out of range!", TYPE_NONE, napi_invalid_arg);
     PARAM_CHECK_RETURN(env, ctxt->panelInfo.x >= 0 && ctxt->panelInfo.y >= 0 && ctxt->panelInfo.width > 0 &&
         ctxt->panelInfo.height > 0, "js param is invalid: x/y cannot be negative, width/height must be positive!",
         TYPE_NONE, napi_invalid_arg);

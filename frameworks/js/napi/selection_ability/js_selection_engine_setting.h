@@ -107,7 +107,7 @@ private:
     std::recursive_mutex mutex_;
     static std::recursive_mutex listenerMutex_;
     static sptr<ISelectionListener> listenerStub_;
-    static sptr<IRemoteObiect::DeathRecipient> saDeathRecipient_;
+    static sptr<IRemoteObject::DeathRecipient> saDeathRecipient_;
     static bool saRecipientAttached_;
     static std::mutex eventHandlerMutex_;
     static std::shared_ptr<AppExecFwk::EventHandler> handler_;
