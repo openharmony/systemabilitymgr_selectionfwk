@@ -39,7 +39,7 @@ public:
         EtsSelectionEngineSetting::OnSADied();
     }
 };
-} //namespace
+} // namespace
 
 static void convertSelectionInfo (const SelectionInfo &selectionInfo, ohos::selectionInput::selectionManager::SelectionInfo& info)
 {

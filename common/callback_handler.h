@@ -42,7 +42,7 @@ public:
                 continue;
             }
             if (object->threadId_ != std::this_thread::get_id()) {
-                SELECTION_HILOW("threadId not same, skip before opening handle scope!");
+                SELECTION_HILOGW("threadId not same, skip before opening handle scope!");
                 continue;
             }
             JsUtil::ScopeGuard scopeGuard(object->env_);
@@ -60,7 +60,7 @@ public:
                 continue;
             }
             if (object->threadId_ != std::this_thread::get_id()) {
-                SELECTION_HILOW("threadId not same, skip before opening handle scope!");
+                SELECTION_HILOGW("threadId not same, skip before opening handle scope!");
                 continue;
             }
             JsUtil::ScopeGuard scopeGuard(object->env_);

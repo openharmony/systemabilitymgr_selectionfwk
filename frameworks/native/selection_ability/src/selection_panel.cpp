@@ -70,7 +70,7 @@ int32_t SelectionPanel::CreatePanel(
     WMError wmError = WMError::WM_OK;
     auto nameIt = windowTypeToName.find(panelInfo.panelType);
     if (nameIt == windowTypeToName.end()) {
-        SELECTION_HILOGE("invalid panelType: %{public}d", static_cast<int32_t>(panelInfo.PanelType));
+        SELECTION_HILOGE("invalid panelType: %{public}d", static_cast<int32_t>(panelInfo.panelType));
         return ErrorCode::ERROR_SELECTION_SERVICE;
     }
     auto windowName = nameIt->second;

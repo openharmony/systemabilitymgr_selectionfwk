@@ -57,7 +57,7 @@ std::mutex JsSelectionEngineSetting::eventHandlerMutex_;
 std::shared_ptr<AppExecFwk::EventHandler> JsSelectionEngineSetting::handler_{ nullptr };
 std::recursive_mutex JsSelectionEngineSetting::listenerMutex_;
 sptr<ISelectionListener> JsSelectionEngineSetting::listenerStub_ { nullptr };
-sptr<IRemoteObject::DeathRecipient> JsSelectionEngineSetting::saDeathRecipient_ {nullptr};
+sptr<IRemoteObject::DeathRecipient> JsSelectionEngineSetting::saDeathRecipient_ { nullptr };
 bool JsSelectionEngineSetting::saRecipientAttached_ = false;
 
 namespace {

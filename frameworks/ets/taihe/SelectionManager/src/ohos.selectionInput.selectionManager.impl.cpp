@@ -286,7 +286,7 @@ const int MAIN_PANEL = 2;
     // as the parameters in the constructor of the actual implementation class.
     //ctx->Context, info->panelInfo
     if (info.panelType != MENU_PANEL && info.panelType != MAIN_PANEL) {
-        set_business_error(EXCEPTION_PARAMCHECK, "parameter error. PanelType is out of range.");
+        set_business_error(EXCEPTION_PARAMCHECK, "Parameter error. panelType is out of range.");
         return taihe::make_holder<PanelImpl, ::ohos::selectionInput::selectionManager::Panel>(nullptr);
     }
     if (info.x < 0 || info.y < 0 || info.width <= 0 || info.height <= 0) {
