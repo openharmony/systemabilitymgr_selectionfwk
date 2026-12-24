@@ -136,7 +136,6 @@ napi_value JsPanel::SetUiContent(napi_env env, napi_callback_info info)
         ctxt->queuePushed = jsQueue_.Push(ctxt->info);
         if (!ctxt->queuePushed) {
             SELECTION_HILOGE("setUiContent push failed, js queue is full");
-            return napi_generic_failure;
         }
         return napi_ok;
     };
@@ -184,7 +183,6 @@ napi_value JsPanel::Show(napi_env env, napi_callback_info info)
         ctxt->queuePushed = jsQueue_.Push(ctxt->info);
         if (!ctxt->queuePushed) {
             SELECTION_HILOGE("show push failed, js queue is full");
-            return napi_generic_failure;
         }
         return napi_ok;
     };
@@ -231,7 +229,6 @@ napi_value JsPanel::Hide(napi_env env, napi_callback_info info)
         ctxt->queuePushed = jsQueue_.Push(ctxt->info);
         if (!ctxt->queuePushed) {
             SELECTION_HILOGE("hide push failed, js queue is full");
-            return napi_generic_failure;
         }
         return napi_ok;
     };
@@ -276,7 +273,6 @@ napi_value JsPanel::StartMoving(napi_env env, napi_callback_info info)
         ctxt->queuePushed = jsQueue_.Push(ctxt->info);
         if (!ctxt->queuePushed) {
             SELECTION_HILOGE("startMoving push failed, js queue is full");
-            return napi_generic_failure;
         }
         return napi_ok;
     };
@@ -330,7 +326,6 @@ napi_value JsPanel::MoveTo(napi_env env, napi_callback_info info)
         ctxt->queuePushed = jsQueue_.Push(ctxt->info);
         if (!ctxt->queuePushed) {
             SELECTION_HILOGE("moveTo push failed, js queue is full");
-            return napi_generic_failure;
         }
         return napi_ok;
     };
@@ -416,9 +411,10 @@ napi_value JsPanel::Subscribe(napi_env env, napi_callback_info info)
         return nullptr;
     }
     if (selectionPanel->IsDestroyed()) {
-        SELECTION_HILOGE("subscribe failed, panel already destroyed!");
-        JsUtils::ThrowException(env, SFErrorCode::EXCEPTION_PANEL_DESTROYED, "", TYPE_NONE);
-        return nullptr;
+        SELECTION_HILOGW("subscribe skipped, panel already destroyed, no-op");
+        napi_value result = nullptr;
+        napi_get_undefined(env, &result);
+        return result;
     }
     // 1 means the second param callback.
     std::shared_ptr<JSCallbackObject> cbObject = std::make_shared<JSCallbackObject>(
@@ -461,9 +457,10 @@ napi_value JsPanel::UnSubscribe(napi_env env, napi_callback_info info)
         return nullptr;
     }
     if (selectionPanel->IsDestroyed()) {
-        SELECTION_HILOGE("unsubscribe failed, panel already destroyed!");
-        JsUtils::ThrowException(env, SFErrorCode::EXCEPTION_PANEL_DESTROYED, "", TYPE_NONE);
-        return nullptr;
+        SELECTION_HILOGW("unsubscribe skipped, panel already destroyed, no-op");
+        napi_value result = nullptr;
+        napi_get_null(env, &result);
+        return result;
     }
 
     if (paramType == napi_function) {

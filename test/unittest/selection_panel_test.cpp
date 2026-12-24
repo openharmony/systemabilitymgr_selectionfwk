@@ -389,7 +389,7 @@ HWTEST_F(SelectionPanelTest, IsPanelShowingNoWindow001, TestSize.Level0)
 
 HWTEST_F(SelectionPanelTest, GetWindowIdNoWindow001, TestSize.Level0)
 {
-    EXPECT_EQ(panel_->GetWindowId(), static_cast<uint32_t>(ErrorCode::ERROR_PANEL_DESTROYED));
+    EXPECT_EQ(panel_->GetWindowId(), SelectionPanel::INVALID_WINDOW_ID);
 }
 
 HWTEST_F(SelectionPanelTest, MultiplePanelsIndependent001, TestSize.Level0)
@@ -453,6 +453,12 @@ HWTEST_F(SelectionPanelTest, AllMethodsNullWindowConsistency001, TestSize.Level0
     EXPECT_EQ(panel_->MoveTo(1, 1), ErrorCode::ERROR_PANEL_DESTROYED);
     EXPECT_EQ(panel_->StartMoving(), ErrorCode::ERROR_PANEL_DESTROYED);
     EXPECT_FALSE(panel_->IsPanelShowing());
+}
+
+HWTEST_F(SelectionPanelTest, GetWindowIdSentinelNotCollideWithErrorCode001, TestSize.Level0)
+{
+    EXPECT_NE(SelectionPanel::INVALID_WINDOW_ID, static_cast<uint32_t>(ErrorCode::ERROR_PANEL_DESTROYED));
+    EXPECT_EQ(SelectionPanel::INVALID_WINDOW_ID, 0u);
 }
 
 // ============================================================================
@@ -807,14 +813,14 @@ HWTEST_F(PanelLifecycleTest, CreateMenuPanelGetWindowId001, TestSize.Level0)
 {
     CreateMenuPanel();
     auto id = panel_->GetWindowId();
-    EXPECT_NE(id, static_cast<uint32_t>(ErrorCode::ERROR_PANEL_DESTROYED));
+    EXPECT_NE(id, SelectionPanel::INVALID_WINDOW_ID);
 }
 
 HWTEST_F(PanelLifecycleTest, CreateMainPanelGetWindowId001, TestSize.Level0)
 {
     CreateMainPanel();
     auto id = panel_->GetWindowId();
-    EXPECT_NE(id, static_cast<uint32_t>(ErrorCode::ERROR_PANEL_DESTROYED));
+    EXPECT_NE(id, SelectionPanel::INVALID_WINDOW_ID);
 }
 
 HWTEST_F(PanelLifecycleTest, CreateThenDestroyPanel001, TestSize.Level0)
@@ -1126,7 +1132,7 @@ HWTEST_F(PanelLifecycleTest, FullLifecycleMenuPanel001, TestSize.Level0)
 {
     CreateMenuPanel();
     EXPECT_EQ(panel_->GetPanelType(), PanelType::MENU_PANEL);
-    EXPECT_NE(panel_->GetWindowId(), static_cast<uint32_t>(ErrorCode::ERROR_PANEL_DESTROYED));
+    EXPECT_NE(panel_->GetWindowId(), SelectionPanel::INVALID_WINDOW_ID);
 
     panel_->SetPanelStatusListener(listener_, "hidden");
     panel_->SetPanelStatusListener(listener_, "destroyed");
@@ -1208,7 +1214,7 @@ HWTEST_F(PanelLifecycleTest, MultiplePanelsIndependentLifecycle001, TestSize.Lev
     EXPECT_NE(panel1->GetWindowId(), panel2->GetWindowId());
 
     panel1->DestroyPanel();
-    EXPECT_NE(panel2->GetWindowId(), static_cast<uint32_t>(ErrorCode::ERROR_PANEL_DESTROYED));
+    EXPECT_NE(panel2->GetWindowId(), SelectionPanel::INVALID_WINDOW_ID);
 
     panel2->DestroyPanel();
     panel1.release();
@@ -1260,8 +1266,7 @@ HWTEST_F(PanelLifecycleTest, DestroyThenGetWindowId001, TestSize.Level0)
     CreateMenuPanel();
     panel_->DestroyPanel();
     auto id = panel_->GetWindowId();
-    EXPECT_TRUE(id == static_cast<uint32_t>(ErrorCode::ERROR_PANEL_DESTROYED) ||
-                id == SelectionPanel::INVALID_WINDOW_ID);
+    EXPECT_EQ(id, SelectionPanel::INVALID_WINDOW_ID);
     panel_.release();
 }
 

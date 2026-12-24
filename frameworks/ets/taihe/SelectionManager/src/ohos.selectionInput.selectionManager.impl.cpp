@@ -165,8 +165,7 @@ public:
             return;
         }
         if (selectionPanel_->IsDestroyed()) {
-            SELECTION_HILOGE("panelSubscribe failed, panel already destroyed!");
-            set_business_error(EXCEPTION_PANEL_DESTROYED, JsUtils::ToMessage(EXCEPTION_PANEL_DESTROYED));
+            SELECTION_HILOGW("panelSubscribe skipped, panel already destroyed, no-op");
             return;
         }
         std::shared_ptr<PanelListenerImpl> observer = PanelListenerImpl::GetInstance();
@@ -186,8 +185,7 @@ public:
             return;
         }
         if (selectionPanel_->IsDestroyed()) {
-            SELECTION_HILOGE("panelUnSubscribe failed, panel already destroyed!");
-            set_business_error(EXCEPTION_PANEL_DESTROYED, JsUtils::ToMessage(EXCEPTION_PANEL_DESTROYED));
+            SELECTION_HILOGW("panelUnSubscribe skipped, panel already destroyed, no-op");
             return;
         }
         std::shared_ptr<PanelListenerImpl> observer = PanelListenerImpl::GetInstance();
@@ -201,8 +199,7 @@ public:
             return;
         }
         if (selectionPanel_->IsDestroyed()) {
-            SELECTION_HILOGE("panelUnSubscribe failed, panel already destroyed!");
-            set_business_error(EXCEPTION_PANEL_DESTROYED, JsUtils::ToMessage(EXCEPTION_PANEL_DESTROYED));
+            SELECTION_HILOGW("panelUnSubscribe skipped, panel already destroyed, no-op");
             return;
         }
         std::shared_ptr<PanelListenerImpl> observer = PanelListenerImpl::GetInstance();
@@ -219,7 +216,7 @@ void onSelectionComplete(::taihe::callback_view<void(::ohos::selectionInput::sel
     std::string type = callbackType_SelectionComplete;
     int32_t ret = EtsSelectionEngineSetting::Subscribe(type, f);
     if (ret != EXCEPTION_SUCCESS) {
-        set_business_error(ret, JsUtils::ToMessage(ret));
+        SELECTION_HILOGE("onSelectionComplete subscribe failed, errCode: %{public}d!", ret);
     }
 }
 

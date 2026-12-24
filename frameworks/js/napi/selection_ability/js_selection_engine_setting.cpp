@@ -108,14 +108,10 @@ napi_value JsSelectionEngineSetting::Subscribe(napi_env env, napi_callback_info 
     }
     if (regErr != EXCEPTION_SUCCESS) {
         SELECTION_HILOGE("register listener to service failed, errCode: %{public}d!", regErr);
-        JsUtils::ThrowException(env, regErr, "register listener to service failed", TYPE_NONE);
-        return nullptr;
     }
     auto regRet = engine->RegisterListener(argv[ARGC_ONE], type, callback);
     if (regRet != EXCEPTION_SUCCESS) {
         SELECTION_HILOGE("register listener failed, errCode: %{public}d!", regRet);
-        JsUtils::ThrowException(env, regRet, "too many callbacks for this type", TYPE_NONE);
-        return nullptr;
     }
     napi_value result = nullptr;
     napi_get_null(env, &result);
@@ -362,7 +358,8 @@ napi_status JsSelectionEngineSetting::WaitAndDestroyPanel(std::shared_ptr<Select
     JsEventInfo destroyInfo { std::chrono::system_clock::now(), JsEvent::DESTROY_PANEL };
     auto& jsQueue = JsPanel::GetJsQueue();
     if (!jsQueue.Push(destroyInfo)) {
-        SELECTION_HILOGE("destroyPanel push failed, js queue is full, abort destroy");
+        SELECTION_HILOGE("destroyPanel push failed, js queue is full, set errCode and abort");
+        errCode = ErrorCode::ERROR_SELECTION_SERVICE;
         return napi_generic_failure;
     }
     // 等待 destroyInfo 成为队首；超时后用 GetFront 校验，仅当队首确认为自身事件时
@@ -386,6 +383,7 @@ napi_status JsSelectionEngineSetting::WaitAndDestroyPanel(std::shared_ptr<Select
         if (!jsQueue.Remove(destroyInfo)) {
             SELECTION_HILOGE("destroyInfo has already been consumed by other operations");
         }
+        errCode = ErrorCode::ERROR_SELECTION_SERVICE;
         return napi_generic_failure;
     }
     if (!jsQueue.Remove(destroyInfo)) {
@@ -460,14 +458,13 @@ SFErrorCode JsSelectionEngineSetting::RegisterListener(napi_value callback, std:
         SELECTION_HILOGI("JsSelectionEngineSetting callback already registered!");
         return EXCEPTION_SUCCESS;
     }
-    if (callbacks.size() >= MAX_CALLBACKS_PER_TYPE) {
-        SELECTION_HILOGE("too many callbacks for %{public}s, size: %{public}zu, reject",
+    if (callbacks.size() < MAX_CALLBACKS_PER_TYPE) {
+        SELECTION_HILOGI("add %{public}s callbackObj into jsCbMap_.", type.c_str());
+        jsCbMap_[type].push_back(std::move(callbackObj));
+    } else {
+        SELECTION_HILOGE("too many callbacks for %{public}s, size: %{public}zu, silently reject",
             type.c_str(), callbacks.size());
-        return EXCEPTION_TOO_FREQUENT;
     }
-
-    SELECTION_HILOGI("add %{public}s callbackObj into jsCbMap_.", type.c_str());
-    jsCbMap_[type].push_back(std::move(callbackObj));
     return EXCEPTION_SUCCESS;
 }
 

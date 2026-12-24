@@ -525,7 +525,7 @@ uint32_t SelectionPanel::GetWindowId()
     auto window = GetWindow();
     if (window == nullptr) {
         SELECTION_HILOGE("window_ is nullptr!");
-        return ErrorCode::ERROR_PANEL_DESTROYED;
+        return INVALID_WINDOW_ID;
     }
     return window->GetWindowId();
 }

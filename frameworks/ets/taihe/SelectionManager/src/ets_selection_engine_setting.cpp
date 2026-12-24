@@ -229,14 +229,13 @@ SFErrorCode EtsSelectionEngineSetting::RegisterListener(const std::string &type,
         SELECTION_HILOGI("EtsSelectionEngineSetting callback already registered!");
         return EXCEPTION_SUCCESS;
     }
-    if (callbacks.size() >= MAX_CALLBACKS_PER_TYPE) {
-        SELECTION_HILOGE("too many callbacks for %{public}s, size: %{public}zu, reject",
+    if (callbacks.size() < MAX_CALLBACKS_PER_TYPE) {
+        SELECTION_HILOGI("add %{public}s callbackObj into EtsCbMap_.", type.c_str());
+        EtsCbMap_[type].push_back(std::move(cb));
+    } else {
+        SELECTION_HILOGE("too many callbacks for %{public}s, size: %{public}zu, silently reject",
             type.c_str(), callbacks.size());
-        return EXCEPTION_TOO_FREQUENT;
     }
-
-    SELECTION_HILOGI("add %{public}s callbackObj into EtsCbMap_.", type.c_str());
-    EtsCbMap_[type].push_back(std::move(cb));
     return EXCEPTION_SUCCESS;
 }
 void EtsSelectionEngineSetting::UnRegisterListener(const std::string &type, const callbackTypePara &cb)
