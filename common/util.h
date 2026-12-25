@@ -28,6 +28,9 @@ public:
     static bool HasProperty(napi_env env, napi_value object, const std::string &property);
     // js to native
     static bool GetValue(napi_env env, napi_value in, std::string &out);
+    // Bounded variant: rejects values longer than maxLength BEFORE any native allocation,
+    // so the allocation size is capped by maxLength instead of the caller-controlled length.
+    static bool GetValue(napi_env env, napi_value in, std::string &out, size_t maxLength);
     static bool GetValue(napi_env env, napi_value in, std::u16string &out);
     static bool GetValue(napi_env env, napi_value in, int32_t &out);
     static bool GetValue(napi_env env, napi_value in, uint32_t &out);

@@ -338,7 +338,7 @@ napi_value JsPanel::Subscribe(napi_env env, napi_callback_info info)
     NAPI_CALL(env, napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr));
     std::string type;
     // 2 means least param num.
-    if (argc < 2 || !JsUtil::GetValue(env, argv[0], type) ||
+    if (argc < 2 || !JsUtil::GetValue(env, argv[0], type, EventChecker::maxEventTypeLength) ||
         !EventChecker::IsValidEventType(EventSubscribeModule::PANEL, type) ||
         JsUtil::GetType(env, argv[1]) != napi_function) {
         SELECTION_HILOGE("subscribe failed, type: %{public}s!", type.c_str());
@@ -375,7 +375,8 @@ napi_value JsPanel::UnSubscribe(napi_env env, napi_callback_info info)
     std::string type;
     // 1 means least param num.
     PARAM_CHECK_RETURN(env, argc >= 1, "at least one parameter is required!", TYPE_NONE, nullptr);
-    PARAM_CHECK_RETURN(env, JsUtil::GetValue(env, argv[0], type), "type must be string!", TYPE_NONE, nullptr);
+    PARAM_CHECK_RETURN(env, JsUtil::GetValue(env, argv[0], type, EventChecker::maxEventTypeLength),
+        "type must be string!", TYPE_NONE, nullptr);
     PARAM_CHECK_RETURN(env, EventChecker::IsValidEventType(EventSubscribeModule::PANEL, type),
         "type should be show/hide/sizeChange!", TYPE_NONE, nullptr);
     // if the second param is not napi_function/napi_null/napi_undefined, return
