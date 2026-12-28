@@ -13,12 +13,15 @@
  * limitations under the License.
  */
 
+#include <cstring>
 #include <memory>
 #include <optional>
+#include <string>
 
 #include "gtest/gtest.h"
 
 #include "selection_common.h"
+#include "event_checker.h"
 #include "ffrt_block_queue.h"
 
 namespace OHOS {
@@ -106,6 +109,39 @@ HWTEST_F(SelectionCommonTest, SelectionCommon005, TestSize.Level0)
 
     AbilityRuntimeInfo abilityInfo5{101, "a", "b"};
     ASSERT_TRUE(abilityInfo == abilityInfo5);
+}
+
+/**
+ * @tc.name: SelectionCommon006
+ * @tc.desc: test IsValidEventType with valid and invalid event types
+ * @tc.type: FUNC
+ */
+HWTEST_F(SelectionCommonTest, SelectionCommon006, TestSize.Level0)
+{
+    ASSERT_TRUE(EventChecker::IsValidEventType(EventSubscribeModule::SELECTION_METHOD_ABILITY,
+        "selectionCompleted"));
+    ASSERT_TRUE(EventChecker::IsValidEventType(EventSubscribeModule::PANEL, "destroyed"));
+    ASSERT_TRUE(EventChecker::IsValidEventType(EventSubscribeModule::PANEL, "hidden"));
+    ASSERT_FALSE(EventChecker::IsValidEventType(EventSubscribeModule::PANEL, "selectionCompleted"));
+    ASSERT_FALSE(EventChecker::IsValidEventType(EventSubscribeModule::SELECTION_METHOD_ABILITY, "hidden"));
+    ASSERT_FALSE(EventChecker::IsValidEventType(EventSubscribeModule::PANEL, ""));
+    ASSERT_FALSE(EventChecker::IsValidEventType(EventSubscribeModule::MODULE_END, "hidden"));
+}
+
+/**
+ * @tc.name: SelectionCommon007
+ * @tc.desc: test IsValidEventType rejects over-long event names before any lookup
+ * @tc.type: FUNC
+ */
+HWTEST_F(SelectionCommonTest, SelectionCommon007, TestSize.Level0)
+{
+    ASSERT_GT(EventChecker::maxEventTypeLength, strlen("selectionCompleted"));
+    std::string overLong(EventChecker::maxEventTypeLength + 1, 'a');
+    ASSERT_FALSE(EventChecker::IsValidEventType(EventSubscribeModule::PANEL, overLong));
+    ASSERT_FALSE(EventChecker::IsValidEventType(EventSubscribeModule::SELECTION_METHOD_ABILITY, overLong));
+    std::string atBound(EventChecker::maxEventTypeLength, 'a');
+    ASSERT_FALSE(EventChecker::IsValidEventType(EventSubscribeModule::PANEL, atBound));
+    ASSERT_FALSE(EventChecker::IsValidEventType(EventSubscribeModule::SELECTION_METHOD_ABILITY, atBound));
 }
 
 // ============================================================================

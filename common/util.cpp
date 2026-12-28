@@ -51,6 +51,26 @@ bool JsUtil::GetValue(napi_env env, napi_value in, std::string &out)
     return status == napi_ok;
 }
 
+bool JsUtil::GetValue(napi_env env, napi_value in, std::string &out, size_t maxLength)
+{
+    napi_valuetype valueType = napi_undefined;
+    napi_status status = napi_typeof(env, in, &valueType);
+    if (status != napi_ok || valueType != napi_string) {
+        return false;
+    }
+    // Query the length only (no buffer, no native allocation): the caller-controlled
+    // length must be proven within maxLength before any memory is sized by it.
+    size_t size = 0;
+    status = napi_get_value_string_utf8(env, in, nullptr, 0, &size);
+    if (status != napi_ok || size > maxLength) {
+        return false;
+    }
+    out.resize(size + 1, 0);
+    status = napi_get_value_string_utf8(env, in, const_cast<char *>(out.data()), size + 1, &size);
+    out.resize(size);
+    return status == napi_ok;
+}
+
 bool JsUtil::GetValue(napi_env env, napi_value in, std::u16string &out)
 {
     std::string tempOut;

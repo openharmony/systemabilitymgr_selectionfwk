@@ -28,6 +28,9 @@ bool EventChecker::IsValidEventType(EventSubscribeModule module, const std::stri
     if (module < EventSubscribeModule::MODULE_BEGIN || module >= EventSubscribeModule::MODULE_END) {
         return false;
     }
+    if (type.length() > maxEventTypeLength) {
+        return false;
+    }
     return EVENT_TYPES[static_cast<uint32_t>(module)].find(type) != EVENT_TYPES[static_cast<uint32_t>(module)].end();
 }
 } // namespace SelectionFwk

@@ -82,7 +82,7 @@ napi_value JsSelectionAbility::Subscribe(napi_env env, napi_callback_info info)
     NAPI_CALL(env, napi_get_cb_info(env, info, &argc, argv, &thisVar, &data));
     std::string type;
     // 2 means least param num.
-    if (argc < 2 || !JsUtil::GetValue(env, argv[0], type) ||
+    if (argc < 2 || !JsUtil::GetValue(env, argv[0], type, EventChecker::maxEventTypeLength) ||
         !EventChecker::IsValidEventType(EventSubscribeModule::SELECTION_METHOD_ABILITY, type) ||
         JsUtil::GetType(env, argv[1]) != napi_function) {
         SELECTION_HILOGE("subscribe failed, type: %{public}s!", type.c_str());
@@ -113,7 +113,7 @@ napi_value JsSelectionAbility::UnSubscribe(napi_env env, napi_callback_info info
     NAPI_CALL(env, napi_get_cb_info(env, info, &argc, argv, &thisVar, &data));
     std::string type;
     // 1 means least param num.
-    if (argc < 1 || !JsUtil::GetValue(env, argv[0], type) ||
+    if (argc < 1 || !JsUtil::GetValue(env, argv[0], type, EventChecker::maxEventTypeLength) ||
         !EventChecker::IsValidEventType(EventSubscribeModule::SELECTION_METHOD_ABILITY, type)) {
         SELECTION_HILOGE("unsubscribe failed, type: %{public}s!", type.c_str());
         return nullptr;

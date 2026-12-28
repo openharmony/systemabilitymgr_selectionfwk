@@ -27,6 +27,10 @@ enum class EventSubscribeModule : uint32_t {
 };
 class EventChecker {
 public:
+    // The longest valid event type is "selectionCompleted" (18 bytes). NAPI entry points must
+    // reject over-long input via this bound BEFORE converting the js string to a native string,
+    // so that the native allocation never scales with an attacker-controlled length.
+    static constexpr size_t maxEventTypeLength = 32;
     static bool IsValidEventType(EventSubscribeModule module, const std::string &type);
 };
 } // namespace SelectionFwk
