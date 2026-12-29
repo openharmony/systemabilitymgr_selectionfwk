@@ -233,6 +233,27 @@ ErrCode SelectionService::RegisterListener(const sptr<ISelectionListener>& liste
     return 0;
 }
 
+void SelectionService::ClearListenerLocked()
+{
+    if (listener_ == nullptr) {
+        return;
+    }
+    if (deathRecipient_ != nullptr) {
+        auto listenerObj = listener_->AsObject();
+        if (listenerObj != nullptr) {
+            listenerObj->RemoveDeathRecipient(deathRecipient_);
+        }
+    }
+    listener_ = nullptr;
+}
+
+void SelectionService::ClearListenerForAppSwitch()
+{
+    SELECTION_HILOGI("App switch requested, clearing current listener.");
+    std::lock_guard<std::mutex> lock(mutex_);
+    ClearListenerLocked();
+}
+
 ErrCode SelectionService::UnregisterListener(const sptr<ISelectionListener>& listener)
 {
     if (!SelectionAppValidator::GetInstance().Validate()) {
@@ -268,7 +289,7 @@ void SelectionService::OnListenerDied(const wptr<IRemoteObject>& remote)
         auto currentObj = listener_->AsObject();
         if (currentObj != nullptr && currentObj.GetRefPtr() == remote.GetRefPtr()) {
             SELECTION_HILOGI("Current listener died, clearing listener_.");
-            listener_ = nullptr;
+            ClearListenerLocked();
         }
     }
 }
@@ -367,6 +388,7 @@ static void WatchAppSwitch(const char *key, const char *value, void *context)
     }
     MemSelectionConfig::GetInstance().SetApplicationInfo(appInfoStr);
     selectionService->PersistSelectionConfig();
+    selectionService->ClearListenerForAppSwitch();
     if (!MemSelectionConfig::GetInstance().GetEnable()) {
         SELECTION_HILOGI("Do not reconnect ability because switch is off.");
         return;

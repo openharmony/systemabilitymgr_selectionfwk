@@ -24,16 +24,17 @@ namespace OHOS {
 namespace SelectionFwk {
 class EtsSelectionEngineSetting : public SelectionInterface {
 public:
-    static void Subscribe(const std::string &type, callbackTypePara &&cb);
+    static int32_t Subscribe(const std::string &type, callbackTypePara &&cb);
     static void UnSubscribe(const std::string &type, const callbackTypePara &cb);
     static void UnSubscribe(const std::string &type);
     int32_t OnSelectionEvent(const SelectionInfo &selectionInfo);
     static SFErrorCode Register();
+    static void OnSADied();
 
 private:
     EtsSelectionEngineSetting() = default;
-    static std::shared_ptr<EtsSelectionEngineSetting> GetEtsSelectionEngineSetting();
-    void RegisterListener(const std::string &type, callbackTypePara &&cb);
+    static std::shared_ptr<EtsSelectionEngineSetting> GetEtsSelectionEngineSetting(SFErrorCode *errCode = nullptr);
+    SFErrorCode RegisterListener(const std::string &type, callbackTypePara &&cb);
     void UnRegisterListener(const std::string &type, const callbackTypePara &cb);
     void UnRegisterListener(const std::string &type);
     static SFErrorCode RegisterListenerToService(std::shared_ptr<EtsSelectionEngineSetting> &selectionEnging);
@@ -45,6 +46,8 @@ private:
     std::recursive_mutex mutex_;
     static std::recursive_mutex listenerMutex_;
     static sptr<ISelectionListener> listenerStub_;
+    static sptr<IRemoteObject::DeathRecipient> saDeathRecipient_;
+    static bool saRecipientAttached_;
 };
 } // namespace SelectionFwk
 } // namespace OHOS

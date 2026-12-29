@@ -73,6 +73,11 @@ CallbackVector PanelListenerImpl::GetCallback(uint32_t windowId, const std::stri
 void PanelListenerImpl::Subscribe(uint32_t windowId, const std::string &type,
     callbackType &&cbObject)
 {
+    if (windowId == static_cast<uint32_t>(ErrorCode::ERROR_PANEL_DESTROYED)) {
+        SELECTION_HILOGE("reject subscribe with invalid windowId of destroyed panel, type: %{public}s",
+            type.c_str());
+        return;
+    }
     callbacks_.Compute(windowId, [cbObject, &type](auto windowId, TypeMap& cbs) {
         if (cbs.find(type) == cbs.end()) {
             cbs.try_emplace(type, CallbackVector {std::move(cbObject)});

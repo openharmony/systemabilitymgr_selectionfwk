@@ -292,5 +292,48 @@ HWTEST_F(FFRTBlockQueueTest, FFRTBlockQueue008, TestSize.Level0)
     queue_->Remove(1);
     queue_->Pop();
 }
+
+/**
+ * @tc.name: FFRTBlockQueue009
+ * @tc.desc: Push is capacity-bounded; a full queue rejects Push and returns false
+ * @tc.type: FUNC
+ */
+HWTEST_F(FFRTBlockQueueTest, FFRTBlockQueue009, TestSize.Level0)
+{
+    FFRTBlockQueue<int> boundedQueue(TEST_QUEUE_TIMEOUT_MS, 3);
+    ASSERT_TRUE(boundedQueue.Push(1));
+    ASSERT_TRUE(boundedQueue.Push(2));
+    ASSERT_TRUE(boundedQueue.Push(3));
+    ASSERT_FALSE(boundedQueue.Push(4));
+    int front;
+    ASSERT_TRUE(boundedQueue.GetFront(front));
+    ASSERT_EQ(front, 1);
+    boundedQueue.Pop();
+    ASSERT_TRUE(boundedQueue.Push(4));
+    ASSERT_TRUE(boundedQueue.GetFront(front));
+    ASSERT_EQ(front, 2);
+}
+
+/**
+ * @tc.name: FFRTBlockQueue010
+ * @tc.desc: Queue-full scenario simulates panel method error path: Push fails,
+ *           caller checks bool return and sets error code instead of proceeding
+ * @tc.type: FUNC
+ */
+HWTEST_F(FFRTBlockQueueTest, FFRTBlockQueue010, TestSize.Level0)
+{
+    FFRTBlockQueue<int> boundedQueue(TEST_QUEUE_TIMEOUT_MS, 2);
+    ASSERT_TRUE(boundedQueue.Push(1));
+    ASSERT_TRUE(boundedQueue.Push(2));
+    bool queuePushed = boundedQueue.Push(3);
+    ASSERT_FALSE(queuePushed);
+    int front;
+    ASSERT_TRUE(boundedQueue.GetFront(front));
+    ASSERT_EQ(front, 1);
+    boundedQueue.Pop();
+    ASSERT_TRUE(boundedQueue.Push(3));
+    ASSERT_TRUE(boundedQueue.GetFront(front));
+    ASSERT_EQ(front, 2);
+}
 }
 }

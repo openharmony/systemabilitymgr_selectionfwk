@@ -164,6 +164,10 @@ public:
             SELECTION_HILOGE("selectionPanel_ is null, createPanel may have failed");
             return;
         }
+        if (selectionPanel_->IsDestroyed()) {
+            SELECTION_HILOGW("panelSubscribe skipped, panel already destroyed, no-op");
+            return;
+        }
         std::shared_ptr<PanelListenerImpl> observer = PanelListenerImpl::GetInstance();
         auto windowId = selectionPanel_->GetWindowId();
         observer->Subscribe(windowId, type, std::forward<callbackType>(cbObject));
@@ -180,6 +184,10 @@ public:
             SELECTION_HILOGE("selectionPanel_ is null, createPanel may have failed");
             return;
         }
+        if (selectionPanel_->IsDestroyed()) {
+            SELECTION_HILOGW("panelUnSubscribe skipped, panel already destroyed, no-op");
+            return;
+        }
         std::shared_ptr<PanelListenerImpl> observer = PanelListenerImpl::GetInstance();
         observer->RemoveInfo(type, selectionPanel_->GetWindowId(), cbObject);
     }
@@ -188,6 +196,10 @@ public:
         SELECTION_HILOGI("panelUnSubscribe: Unregister %{public}s callback", type.c_str());
         if (selectionPanel_ == nullptr) {
             SELECTION_HILOGE("selectionPanel_ is null, createPanel may have failed");
+            return;
+        }
+        if (selectionPanel_->IsDestroyed()) {
+            SELECTION_HILOGW("panelUnSubscribe skipped, panel already destroyed, no-op");
             return;
         }
         std::shared_ptr<PanelListenerImpl> observer = PanelListenerImpl::GetInstance();
@@ -202,7 +214,10 @@ private:
 void onSelectionComplete(::taihe::callback_view<void(::ohos::selectionInput::selectionManager::SelectionInfo const& a)> f) {
     SELECTION_HILOGI("onSelectionComplete");
     std::string type = callbackType_SelectionComplete;
-    EtsSelectionEngineSetting::Subscribe(type, f);
+    int32_t ret = EtsSelectionEngineSetting::Subscribe(type, f);
+    if (ret != EXCEPTION_SUCCESS) {
+        SELECTION_HILOGE("onSelectionComplete subscribe failed, errCode: %{public}d!", ret);
+    }
 }
 
 void offSelectionComplete(::taihe::optional_view<::taihe::callback<void(::ohos::selectionInput::selectionManager::SelectionInfo const& a)>> f) {
@@ -259,6 +274,7 @@ static bool CheckGetSelectionContentFrequency()
 }
 
 const int MENU_PANEL = 1;
+const int MAIN_PANEL = 2;
 
 ::ohos::selectionInput::selectionManager::Panel createPanel(uintptr_t ctx,
     ::ohos::selectionInput::SelectionPanel::PanelInfo const& info)
@@ -266,6 +282,10 @@ const int MENU_PANEL = 1;
     // The parameters in the make_holder function should be of the same type
     // as the parameters in the constructor of the actual implementation class.
     //ctx->Context, info->panelInfo
+    if (info.panelType != MENU_PANEL && info.panelType != MAIN_PANEL) {
+        set_business_error(EXCEPTION_PARAMCHECK, "Parameter error. panelType is out of range.");
+        return taihe::make_holder<PanelImpl, ::ohos::selectionInput::selectionManager::Panel>(nullptr);
+    }
     if (info.x < 0 || info.y < 0 || info.width <= 0 || info.height <= 0) {
         set_business_error(EXCEPTION_PARAMCHECK, "Parameter error. The parameter value is invalid.");
         return taihe::make_holder<PanelImpl, ::ohos::selectionInput::selectionManager::Panel>(nullptr);

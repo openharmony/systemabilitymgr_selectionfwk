@@ -45,6 +45,7 @@ public:
     static napi_value CreatePanel(napi_env env, napi_callback_info info);
     static napi_value DestroyPanel(napi_env env, napi_callback_info info);
     int32_t OnSelectionEvent(const SelectionInfo &selectionInfo);
+    static void OnSADied();
 
 private:
     struct SelectionEntry {
@@ -84,8 +85,8 @@ private:
     static SFErrorCode Register(napi_env env);
     static napi_value Write(napi_env env, const SelectionInfo &selectionInfo);
     static napi_status GetContext(napi_env env, napi_value in, std::shared_ptr<OHOS::AbilityRuntime::Context> &context);
-    static std::shared_ptr<JsSelectionEngineSetting> GetJsSelectionEngineSetting();
-    void RegisterListener(napi_value callback, std::string type, std::shared_ptr<JSCallbackObject> callbackObj);
+    static std::shared_ptr<JsSelectionEngineSetting> GetJsSelectionEngineSetting(SFErrorCode *errCode = nullptr);
+    SFErrorCode RegisterListener(napi_value callback, std::string type, std::shared_ptr<JSCallbackObject> callbackObj);
     void UnRegisterListener(napi_value callback, std::string type);
     bool RemoveCallbackFromMap(napi_value callback, const std::string &type);
     static SFErrorCode RegisterListenerToService(std::shared_ptr<JsSelectionEngineSetting> &selectionEnging);
@@ -106,6 +107,8 @@ private:
     std::recursive_mutex mutex_;
     static std::recursive_mutex listenerMutex_;
     static sptr<ISelectionListener> listenerStub_;
+    static sptr<IRemoteObject::DeathRecipient> saDeathRecipient_;
+    static bool saRecipientAttached_;
     static std::mutex eventHandlerMutex_;
     static std::shared_ptr<AppExecFwk::EventHandler> handler_;
 };

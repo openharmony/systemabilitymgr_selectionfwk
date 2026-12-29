@@ -65,6 +65,7 @@ ohos_static_library("selection_common") {
     "ability_runtime:abilitykit_native",
     "ability_runtime:extensionkit_native",
     "ffrt:libffrt",
+    "hisysevent:libhisysevent",
   ]
   part_name = "selectionfwk"
   subsystem_name = "systemabilitymgr"

@@ -18,6 +18,8 @@
 #include <functional>
 #include "selectionmethod_trace.h"
 #include "callback_object.h"
+#include "selection_log.h"
+#include "hisysevent.h"
 #include "util.h"
 #include "napi/native_api.h"
 #include "napi/native_node_api.h"
@@ -40,6 +42,11 @@ public:
             if (object == nullptr) {
                 continue;
             }
+            if (std::this_thread::get_id() != object->threadId_) {
+                SELECTION_HILOGW("threadId mismatch, callback dropped to prevent cross-thread UAF!");
+                ReportCallbackDropped();
+                continue;
+            }
             JsUtil::ScopeGuard scopeGuard(object->env_);
             napi_value jsOutput = nullptr;
             Execute(object, argContainer, jsOutput);
@@ -52,7 +59,12 @@ public:
         SelectionMethodSyncTrace tracer("Traverse callback with output");
         for (const auto &object : objects) {
             if (object == nullptr) {
-                break;
+                continue;
+            }
+            if (std::this_thread::get_id() != object->threadId_) {
+                SELECTION_HILOGW("threadId mismatch, callback dropped to prevent cross-thread UAF!");
+                ReportCallbackDropped();
+                continue;
             }
             JsUtil::ScopeGuard scopeGuard(object->env_);
             napi_value jsOutput = nullptr;
@@ -64,6 +76,16 @@ public:
     }
 
 private:
+    static constexpr int32_t CALLBACK_DELIVERY_FAILED = 5;
+    static void ReportCallbackDropped()
+    {
+        int ret = HiSysEventWrite(OHOS::HiviewDFX::HiSysEvent::Domain::SELECTIONFWK,
+            "SELECTION_PROCESS_ABNORMAL", OHOS::HiviewDFX::HiSysEvent::EventType::FAULT,
+            "BUNDLE_NAME", "", "ERROR_CODE", 0, "FAIL_REASON", CALLBACK_DELIVERY_FAILED);
+        if (ret != 0) {
+            SELECTION_HILOGE("HiSysEventWrite callback dropped failed, ret: %{public}d", ret);
+        }
+    }
     static void Execute(const std::shared_ptr<JSCallbackObject> &object, const ArgContainer &argContainer,
         napi_value &output);
 };

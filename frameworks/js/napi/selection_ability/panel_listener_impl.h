@@ -24,6 +24,7 @@
 
 #include "concurrent_map.h"
 #include "event_handler.h"
+#include "selection_log.h"
 #include "selection_panel.h"
 #include "callback_object.h"
 #include "napi/native_api.h"

@@ -31,6 +31,7 @@ using namespace std::chrono;
 constexpr int32_t MAX_WAIT_TIME = 10;
 const std::string JsPanel::CLASS_NAME = "Panel";
 thread_local napi_ref JsPanel::panelConstructorRef_ = nullptr;
+thread_local napi_env JsPanel::panelConstructorEnv_ = nullptr;
 std::mutex JsPanel::panelConstructorMutex_;
 FFRTBlockQueue<JsEventInfo> JsPanel::jsQueue_{ MAX_WAIT_TIME };
 constexpr size_t ARGC_MAX = 6;
@@ -41,9 +42,17 @@ napi_value JsPanel::Init(napi_env env)
     napi_value constructor = nullptr;
     std::lock_guard<std::mutex> lock(panelConstructorMutex_);
     if (panelConstructorRef_ != nullptr) {
-        napi_status status = napi_get_reference_value(env, panelConstructorRef_, &constructor);
-        CHECK_RETURN(status == napi_ok, "failed to get jsPanel constructor.", nullptr);
-        return constructor;
+        if (panelConstructorEnv_ != env) {
+            // 旧 env 可能已随其 Ark 上下文销毁，此时对其 ref 执行 napi_delete_reference 属悬垂句柄/UAF。
+            // 仅丢弃缓存并接受单次 ref 泄露,在新的 env 上重构构造器更安全。
+            SELECTION_HILOGW("panelConstructorRef_ env mismatch, drop stale ref and re-create for new env");
+            panelConstructorRef_ = nullptr;
+            panelConstructorEnv_ = nullptr;
+        } else {
+            napi_status status = napi_get_reference_value(env, panelConstructorRef_, &constructor);
+            CHECK_RETURN(status == napi_ok, "failed to get jsPanel constructor.", nullptr);
+            return constructor;
+        }
     }
     const napi_property_descriptor properties[] = {
         DECLARE_NAPI_FUNCTION("setUiContent", SetUiContent),
@@ -59,6 +68,7 @@ napi_value JsPanel::Init(napi_env env)
                        sizeof(properties) / sizeof(napi_property_descriptor), properties, &constructor));
     CHECK_RETURN(constructor != nullptr, "failed to define class!", nullptr);
     NAPI_CALL(env, napi_create_reference(env, constructor, 1, &panelConstructorRef_));
+    panelConstructorEnv_ = env;
     return constructor;
 }
 
@@ -123,12 +133,20 @@ napi_value JsPanel::SetUiContent(napi_env env, napi_callback_info info)
         PARAM_CHECK_RETURN(env, JsUtils::GetValue(env, argv[0], ctxt->path) == napi_ok,
             "js param path covert failed, must be string!", TYPE_NONE, status);
         ctxt->info = { std::chrono::system_clock::now(), JsEvent::SET_UI_CONTENT };
-        jsQueue_.Push(ctxt->info);
+        ctxt->queuePushed = jsQueue_.Push(ctxt->info);
+        if (!ctxt->queuePushed) {
+            SELECTION_HILOGE("setUiContent push failed, js queue is full");
+        }
         return napi_ok;
     };
 
     auto exec = [ctxt](AsyncCall::Context *ctx) { ctxt->SetState(napi_ok); };
     auto output = [ctxt](napi_env env, napi_value *result) -> napi_status {
+        if (!ctxt->queuePushed) {
+            SELECTION_HILOGE("setUiContent was not enqueued, js queue is full");
+            ctxt->SetErrorCode(SFErrorCode::EXCEPTION_SELECTION_SERVICE);
+            return napi_generic_failure;
+        }
         if (!jsQueue_.Wait(ctxt->info)) {
             SELECTION_HILOGE("setUiContent wait queue timeout, abort to avoid queue misalignment");
             jsQueue_.Remove(ctxt->info);
@@ -162,10 +180,18 @@ napi_value JsPanel::Show(napi_env env, napi_callback_info info)
     auto ctxt = std::make_shared<PanelContentContext>(env, info);
     auto input = [ctxt](napi_env env, size_t argc, napi_value *argv, napi_value self) -> napi_status {
         ctxt->info = { std::chrono::system_clock::now(), JsEvent::SHOW };
-        jsQueue_.Push(ctxt->info);
+        ctxt->queuePushed = jsQueue_.Push(ctxt->info);
+        if (!ctxt->queuePushed) {
+            SELECTION_HILOGE("show push failed, js queue is full");
+        }
         return napi_ok;
     };
     auto exec = [ctxt](AsyncCall::Context *ctx) {
+        if (!ctxt->queuePushed) {
+            SELECTION_HILOGE("show was not enqueued, js queue is full");
+            ctxt->SetErrorCode(SFErrorCode::EXCEPTION_SELECTION_SERVICE);
+            return;
+        }
         if (!jsQueue_.Wait(ctxt->info)) {
             SELECTION_HILOGE("show wait queue timeout, abort to avoid queue misalignment");
             jsQueue_.Remove(ctxt->info);
@@ -200,10 +226,18 @@ napi_value JsPanel::Hide(napi_env env, napi_callback_info info)
     
     auto input = [ctxt](napi_env env, size_t argc, napi_value *argv, napi_value self) -> napi_status {
         ctxt->info = { std::chrono::system_clock::now(), JsEvent::HIDE };
-        jsQueue_.Push(ctxt->info);
+        ctxt->queuePushed = jsQueue_.Push(ctxt->info);
+        if (!ctxt->queuePushed) {
+            SELECTION_HILOGE("hide push failed, js queue is full");
+        }
         return napi_ok;
     };
     auto exec = [ctxt](AsyncCall::Context *ctx) {
+        if (!ctxt->queuePushed) {
+            SELECTION_HILOGE("hide was not enqueued, js queue is full");
+            ctxt->SetErrorCode(SFErrorCode::EXCEPTION_SELECTION_SERVICE);
+            return;
+        }
         if (!jsQueue_.Wait(ctxt->info)) {
             SELECTION_HILOGE("hide wait queue timeout, abort to avoid queue misalignment");
             jsQueue_.Remove(ctxt->info);
@@ -236,11 +270,19 @@ napi_value JsPanel::StartMoving(napi_env env, napi_callback_info info)
     auto ctxt = std::make_shared<PanelContentContext>(env, info);
     auto input = [ctxt](napi_env env, size_t argc, napi_value *argv, napi_value self) -> napi_status {
         ctxt->info = { std::chrono::system_clock::now(), JsEvent::START_MOVING };
-        jsQueue_.Push(ctxt->info);
+        ctxt->queuePushed = jsQueue_.Push(ctxt->info);
+        if (!ctxt->queuePushed) {
+            SELECTION_HILOGE("startMoving push failed, js queue is full");
+        }
         return napi_ok;
     };
 
     auto exec = [ctxt](AsyncCall::Context *ctx) {
+        if (!ctxt->queuePushed) {
+            SELECTION_HILOGE("startMoving was not enqueued, js queue is full");
+            ctxt->SetErrorCode(SFErrorCode::EXCEPTION_SELECTION_SERVICE);
+            return;
+        }
         if (!jsQueue_.Wait(ctxt->info)) {
             SELECTION_HILOGE("startMoving wait queue timeout, abort to avoid queue misalignment");
             jsQueue_.Remove(ctxt->info);
@@ -281,18 +323,15 @@ napi_value JsPanel::MoveTo(napi_env env, napi_callback_info info)
         PARAM_CHECK_RETURN(env, JsUtils::GetValue(env, argv[1], ctxt->y) == napi_ok, "y type must be number",
             TYPE_NONE, status);
         ctxt->info = { std::chrono::system_clock::now(), JsEvent::MOVE_TO };
-        jsQueue_.Push(ctxt->info);
+        ctxt->queuePushed = jsQueue_.Push(ctxt->info);
+        if (!ctxt->queuePushed) {
+            SELECTION_HILOGE("moveTo push failed, js queue is full");
+        }
         return napi_ok;
     };
 
     auto exec = [ctxt](AsyncCall::Context *ctx) {
-        int64_t start = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
-        bool isFront = jsQueue_.Wait(ctxt->info);
-        PrintEditorQueueInfoIfTimeout(start, ctxt->info);
-        if (!isFront) {
-            SELECTION_HILOGE("moveTo wait queue timeout, abort to avoid queue misalignment");
-            jsQueue_.Remove(ctxt->info);
-            ctxt->SetErrorCode(SFErrorCode::EXCEPTION_SELECTION_SERVICE);
+        if (!WaitJsQueueFront(ctxt)) {
             return;
         }
         if (ctxt->selectionPanel == nullptr) {
@@ -313,6 +352,25 @@ napi_value JsPanel::MoveTo(napi_env env, napi_callback_info info)
     // 3 means JsAPI:moveTo has 3 params at most.
     AsyncCall asyncCall(env, info, ctxt, 3);
     return asyncCall.Call(env, exec, "moveTo");
+}
+
+bool JsPanel::WaitJsQueueFront(const std::shared_ptr<PanelContentContext> &ctxt)
+{
+    if (!ctxt->queuePushed) {
+        SELECTION_HILOGE("event was not enqueued, js queue is full");
+        ctxt->SetErrorCode(SFErrorCode::EXCEPTION_SELECTION_SERVICE);
+        return false;
+    }
+    int64_t start = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+    bool isFront = jsQueue_.Wait(ctxt->info);
+    PrintEditorQueueInfoIfTimeout(start, ctxt->info);
+    if (!isFront) {
+        SELECTION_HILOGE("wait queue timeout, abort to avoid queue misalignment");
+        jsQueue_.Remove(ctxt->info);
+        ctxt->SetErrorCode(SFErrorCode::EXCEPTION_SELECTION_SERVICE);
+        return false;
+    }
+    return true;
 }
 
 void JsPanel::PrintEditorQueueInfoIfTimeout(int64_t start, const JsEventInfo &currentInfo)
@@ -351,6 +409,12 @@ napi_value JsPanel::Subscribe(napi_env env, napi_callback_info info)
     if (selectionPanel == nullptr) {
         SELECTION_HILOGE("selectionPanel is nullptr!");
         return nullptr;
+    }
+    if (selectionPanel->IsDestroyed()) {
+        SELECTION_HILOGW("subscribe skipped, panel already destroyed, no-op");
+        napi_value result = nullptr;
+        napi_get_undefined(env, &result);
+        return result;
     }
     // 1 means the second param callback.
     std::shared_ptr<JSCallbackObject> cbObject = std::make_shared<JSCallbackObject>(
@@ -392,6 +456,12 @@ napi_value JsPanel::UnSubscribe(napi_env env, napi_callback_info info)
     if (selectionPanel == nullptr) {
         SELECTION_HILOGE("selectionPanel is nullptr!");
         return nullptr;
+    }
+    if (selectionPanel->IsDestroyed()) {
+        SELECTION_HILOGW("unsubscribe skipped, panel already destroyed, no-op");
+        napi_value result = nullptr;
+        napi_get_null(env, &result);
+        return result;
     }
 
     if (paramType == napi_function) {
