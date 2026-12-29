@@ -86,6 +86,7 @@ int32_t SelectionPanel::CreatePanel(
         std::unique_lock<std::shared_mutex> lock(windowMutex_);
         window_ = window;
         destroyed_.store(false);
+        isWaitSetUiContent_.store(true);
     }
     SELECTION_HILOGI("Window::Create Success");
     return 0;
