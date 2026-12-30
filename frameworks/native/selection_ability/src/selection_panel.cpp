@@ -86,6 +86,7 @@ int32_t SelectionPanel::CreatePanel(
         std::unique_lock<std::shared_mutex> lock(windowMutex_);
         window_ = window;
         destroyed_.store(false);
+        isWaitSetUiContent_.store(true);
     }
     SELECTION_HILOGI("Window::Create Success");
     return 0;
@@ -193,12 +194,10 @@ int32_t SelectionPanel::SetUiContent(const std::string &contentInfo, napi_env en
 
     WMError ret = window->NapiSetUIContent(contentInfo, env, nullptr);
     WMError wmError = window->SetTransparent(true);
-    if (isWaitSetUiContent_.load()) {
-        isWaitSetUiContent_.store(false);
-    }
     SELECTION_HILOGI("SetTransparent ret: %{public}u.", wmError);
     SELECTION_HILOGI("NapiSetUIContent ret: %{public}d.", ret);
     if (ret == WMError::WM_OK) {
+        isWaitSetUiContent_.store(false);
         return ErrorCode::NO_ERROR;
     }
     if (ret == WMError::WM_ERROR_INVALID_PARAM) {
@@ -231,12 +230,10 @@ int32_t SelectionPanel::SetUiContent(const std::string &contentInfo, ani_env* en
 
     WMError ret = window->AniSetUIContent(contentInfo, env, nullptr);
     WMError wmError = window->SetTransparent(true);
-    if (isWaitSetUiContent_.load()) {
-        isWaitSetUiContent_.store(false);
-    }
     SELECTION_HILOGI("SetTransparent ret: %{public}u.", wmError);
     SELECTION_HILOGI("AniSetUIContent ret: %{public}d.", ret);
     if (ret == WMError::WM_OK) {
+        isWaitSetUiContent_.store(false);
         return ErrorCode::NO_ERROR;
     }
     if (ret == WMError::WM_ERROR_INVALID_PARAM) {

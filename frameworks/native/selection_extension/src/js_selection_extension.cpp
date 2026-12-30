@@ -230,18 +230,7 @@ void JsSelectionExtension::BindContext(napi_env env, napi_value obj)
         SELECTION_HILOGE("workContext is nullptr!");
         return;
     }
-    napi_status status = napi_coerce_to_native_binding_object(env, contextObj, DetachCallbackFunc,
-        AttachSelectionExtensionContext, workContext, nullptr);
-    if (status != napi_ok) {
-        SELECTION_HILOGE("napi_coerce_to_native_binding_object failed!");
-        delete workContext;
-        return;
-    }
-    SELECTION_HILOGD("JsSelectionExtension::Init Bind.");
-    context->Bind(jsRuntime_, shellContextRef.release());
-    SELECTION_HILOGD("JsSelectionExtension::SetProperty.");
-    napi_set_named_property(env, obj, "context", contextObj);
-    status = napi_wrap(
+    napi_status status = napi_wrap(
         env, contextObj, workContext,
         [](napi_env, void* data, void*) {
             SELECTION_HILOGI("Finalizer for weak_ptr selection extension context is called.");
@@ -251,7 +240,18 @@ void JsSelectionExtension::BindContext(napi_env env, napi_value obj)
     if (status != napi_ok) {
         SELECTION_HILOGE("SelectionExtensionContext wrap failed: %{public}d", status);
         delete workContext;
+        return;
     }
+    status = napi_coerce_to_native_binding_object(env, contextObj, DetachCallbackFunc,
+        AttachSelectionExtensionContext, workContext, nullptr);
+    if (status != napi_ok) {
+        SELECTION_HILOGE("napi_coerce_to_native_binding_object failed!");
+        return;
+    }
+    SELECTION_HILOGD("JsSelectionExtension::Init Bind.");
+    context->Bind(jsRuntime_, shellContextRef.release());
+    SELECTION_HILOGD("JsSelectionExtension::SetProperty.");
+    napi_set_named_property(env, obj, "context", contextObj);
     SELECTION_HILOGI("%{public}s end.", __func__);
 }
 
